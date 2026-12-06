@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import { storage } from '@forge/api';
 import {
   checkHealth,
+  compareTenors,
   disburseAccount,
   getAccount,
   getConfig,
@@ -14,7 +15,12 @@ import {
   saveConfig,
   toggleFreezeAccount,
 } from './services/crediqClient';
-import { createEscalationIssue, postJiraAuditComment } from './services/jiraAudit';
+import {
+  createEscalationIssue,
+  detectUlidInJiraIssue,
+  postJiraAuditComment,
+  transitionJiraIssue,
+} from './services/jiraAudit';
 import {
   actionCheckGl,
   actionGetAccount,
@@ -71,7 +77,7 @@ resolver.define('verifyConnection', async () => {
 
 resolver.define('getIssueContext', async ({ context }) => {
   const issueKey = (context.extension as { issue?: { key?: string } } | undefined)?.issue?.key || '';
-  const linkedAccountId = issueKey
+  let linkedAccountId = issueKey
     ? ((await storage.get(issueLinkKey(issueKey))) as string | undefined) || ''
     : '';
 
@@ -87,7 +93,18 @@ resolver.define('getIssueContext', async ({ context }) => {
     };
   }
 
-  const availableAccounts = (accountsRes.data || []).slice(0, 30);
+  const allAccounts = accountsRes.data || [];
+
+  // Auto-detect Crediq ULID in Jira issue summary/description when not yet linked
+  if (!linkedAccountId && issueKey) {
+    const detected = await detectUlidInJiraIssue(issueKey);
+    if (detected && allAccounts.some((a) => a.id.toUpperCase() === detected)) {
+      linkedAccountId = detected;
+      await storage.set(issueLinkKey(issueKey), linkedAccountId);
+    }
+  }
+
+  const availableAccounts = allAccounts.slice(0, 30);
   let account = null;
   let schedules: unknown[] = [];
   if (linkedAccountId) {
@@ -95,19 +112,17 @@ resolver.define('getIssueContext', async ({ context }) => {
       getAccount(linkedAccountId),
       getSchedule(linkedAccountId),
     ]);
-    const listMatch = (accountsRes.data || []).find((a) => a.id === linkedAccountId);
+    const listMatch = allAccounts.find((a) => a.id === linkedAccountId);
     if (accRes.ok && accRes.data) {
       account = {
         ...accRes.data,
-        repaymentStructure:
-          listMatch?.repaymentStructure || accRes.data.repaymentStructure,
+        repaymentStructure: listMatch?.repaymentStructure || accRes.data.repaymentStructure,
         interestType: listMatch?.interestType || accRes.data.interestType,
         interestRatePercent:
           accRes.data.interestRatePercent > 0
             ? accRes.data.interestRatePercent
             : listMatch?.interestRatePercent || 0,
-        principal:
-          accRes.data.principal > 0 ? accRes.data.principal : listMatch?.principal || 0,
+        principal: accRes.data.principal > 0 ? accRes.data.principal : listMatch?.principal || 0,
         borrowerName:
           accRes.data.borrowerName && accRes.data.borrowerName !== 'Borrower'
             ? accRes.data.borrowerName
@@ -151,11 +166,16 @@ resolver.define('disburseAccount', async ({ payload, context }) => {
   const accountId = String((payload as { accountId?: string }).accountId || '').trim();
   const res = await disburseAccount(accountId);
   if (res.ok && issueKey) {
-    await postJiraAuditComment(issueKey, `Loan Disbursed (${accountId})`, [
+    const tr = await transitionJiraIssue(issueKey, 'done');
+    const details = [
       `Account ID: ${accountId}`,
       `Action: POST /api/v1/credit-accounts/${accountId}/disburse`,
       `Result: HTTP ${res.status} — Loan activated & double-entry GL posted.`,
-    ]);
+    ];
+    if (tr.transitioned && tr.toStatus) {
+      details.push(`Jira Workflow: Auto-transitioned issue to "${tr.toStatus}".`);
+    }
+    await postJiraAuditComment(issueKey, `Loan Disbursed (${accountId})`, details);
   }
   return res;
 });
@@ -165,16 +185,24 @@ resolver.define('toggleFreeze', async ({ payload, context }) => {
   const { accountId, action } = payload as { accountId: string; action: 'freeze' | 'unfreeze' };
   const res = await toggleFreezeAccount(accountId, action);
   if (res.ok && issueKey) {
+    const tr = await transitionJiraIssue(
+      issueKey,
+      action === 'freeze' ? 'indeterminate' : 'done'
+    );
+    const details = [
+      `Account ID: ${accountId}`,
+      `Action: PATCH /api/v1/credit-accounts/${accountId}/${action}`,
+      `Result: HTTP ${res.status} — ${
+        action === 'freeze' ? 'EOD accruals halted.' : 'Account restored to active servicing.'
+      }`,
+    ];
+    if (tr.transitioned && tr.toStatus) {
+      details.push(`Jira Workflow: Auto-transitioned issue to "${tr.toStatus}".`);
+    }
     await postJiraAuditComment(
       issueKey,
       `Account ${action === 'freeze' ? 'Frozen' : 'Unfrozen'} (${accountId})`,
-      [
-        `Account ID: ${accountId}`,
-        `Action: PATCH /api/v1/credit-accounts/${accountId}/${action}`,
-        `Result: HTTP ${res.status} — ${
-          action === 'freeze' ? 'EOD accruals halted.' : 'Account restored to active servicing.'
-        }`,
-      ]
+      details
     );
   }
   return res;
@@ -212,14 +240,33 @@ resolver.define('restructureAccount', async ({ payload, context }) => {
     Number(newAnnualRatePercent)
   );
   if (res.ok && issueKey) {
-    await postJiraAuditComment(issueKey, `Loan Restructured (${accountId})`, [
+    const tr = await transitionJiraIssue(issueKey, 'done');
+    const details = [
       `Account ID: ${accountId}`,
       `New Tenor: ${newTenorMonths} months`,
       `New Annual Rate: ${newAnnualRatePercent}% p.a.`,
       `Result: HTTP ${res.status} — Repayment schedule re-amortized.`,
-    ]);
+    ];
+    if (tr.transitioned && tr.toStatus) {
+      details.push(`Jira Workflow: Auto-transitioned issue to "${tr.toStatus}".`);
+    }
+    await postJiraAuditComment(issueKey, `Loan Restructured (${accountId})`, details);
   }
   return res;
+});
+
+resolver.define('simulateTenors', async ({ payload }) => {
+  const { principal, annualRatePercent, interestType } = payload as {
+    principal: number;
+    annualRatePercent: number;
+    interestType?: string;
+  };
+  return compareTenors({
+    principal: Number(principal),
+    annualRatePercent: Number(annualRatePercent),
+    interestType: interestType || 'DECLINING_BALANCE',
+    tenors: [3, 6, 12, 24],
+  });
 });
 
 resolver.define('getPortfolioSummary', async ({ context }) => {
@@ -267,6 +314,54 @@ resolver.define('createEscalationTicket', async ({ payload, context }) => {
   }
   return created;
 });
+
+/**
+ * Jira Issue Updated Trigger (avi:jira:updated:issue) — Bi-Directional Ledger Guardrail.
+ * When a linked Jira issue is moved to Done, verifies the live Crediq account state
+ * and double-entry GL reconciliation status, posting a guardrail or verification comment.
+ */
+export async function onIssueUpdated(event: {
+  issue?: { key?: string };
+  changelog?: {
+    items?: Array<{ field?: string; fromString?: string; toString?: string }>;
+  };
+}) {
+  const issueKey = event?.issue?.key || '';
+  if (!issueKey) return;
+
+  const statusChange = (event.changelog?.items || []).find((i) => i.field === 'status');
+  if (!statusChange) return;
+
+  const toStatus = (statusChange.toString || '').trim();
+  if (!/done|closed|resolved|approved/i.test(toStatus)) return;
+
+  const linkedAccountId = ((await storage.get(issueLinkKey(issueKey))) as string | undefined) || '';
+  if (!linkedAccountId) return;
+
+  const [accRes, recRes] = await Promise.all([getAccount(linkedAccountId), getReconciliation()]);
+  if (!accRes.ok || !accRes.data) return;
+
+  const acc = accRes.data;
+  const glLine =
+    recRes.ok && recRes.data
+      ? `Double-Entry GL: ${recRes.data.balanced ? 'BALANCED (0.0000 drift)' : `DRIFT ${recRes.data.drift}`}`
+      : 'Double-Entry GL: unavailable';
+
+  if (acc.state === 'PENDING' || acc.state === 'FROZEN' || acc.state === 'OVERDUE' || acc.state === 'DEFAULT') {
+    await postJiraAuditComment(issueKey, `Ledger Guardrail on "${toStatus}"`, [
+      `Warning: Issue was moved to "${toStatus}", but linked Crediq account ${acc.id} is still ${acc.state} (DPD: ${acc.daysPastDue}).`,
+      `Outstanding Principal: Rp ${Math.round(acc.eodBalancePrincipal).toLocaleString('id-ID')}`,
+      glLine,
+      'Action Required: Verify whether Disburse, Unfreeze, or Restructure should be executed in the Crediq Loan Context panel.',
+    ]);
+  } else {
+    await postJiraAuditComment(issueKey, `Ledger Verified on "${toStatus}"`, [
+      `Linked Crediq account ${acc.id} confirmed in ${acc.state} state (DPD: ${acc.daysPastDue}).`,
+      `Outstanding Principal: Rp ${Math.round(acc.eodBalancePrincipal).toLocaleString('id-ID')}`,
+      glLine,
+    ]);
+  }
+}
 
 export const handler = resolver.getDefinitions();
 

@@ -1,5 +1,7 @@
 import api, { route } from '@forge/api';
 
+const ULID_REGEX = /\b[0-9A-HJKMNP-TV-Z]{26}\b/i;
+
 /**
  * Posts a structured Atlassian Document Format (ADF) audit comment to a Jira issue
  * whenever a Crediq core ledger action is executed from Jira.
@@ -45,6 +47,73 @@ export async function postJiraAuditComment(
   });
 
   return res.ok;
+}
+
+/**
+ * Transitions a Jira issue to a target status category ('indeterminate' for In Progress,
+ * 'done' for Done) by inspecting available workflow transitions.
+ */
+export async function transitionJiraIssue(
+  issueKey: string,
+  targetCategory: 'indeterminate' | 'done'
+): Promise<{ transitioned: boolean; toStatus?: string }> {
+  if (!issueKey) return { transitioned: false };
+
+  const listRes = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!listRes.ok) return { transitioned: false };
+
+  const data = (await listRes.json()) as {
+    transitions?: Array<{
+      id: string;
+      name: string;
+      to?: { name?: string; statusCategory?: { key?: string } };
+    }>;
+  };
+  const transitions = data.transitions || [];
+
+  const match =
+    transitions.find((t) => t.to?.statusCategory?.key === targetCategory) ||
+    transitions.find((t) =>
+      targetCategory === 'done'
+        ? /done|approved|closed|resolved/i.test(t.name)
+        : /progress|review|investigat/i.test(t.name)
+    );
+
+  if (!match) return { transitioned: false };
+
+  const execRes = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ transition: { id: match.id } }),
+  });
+
+  return {
+    transitioned: execRes.ok,
+    toStatus: match.to?.name || match.name,
+  };
+}
+
+/**
+ * Reads a Jira issue's summary and description to auto-detect a 26-character Crediq ULID.
+ */
+export async function detectUlidInJiraIssue(issueKey: string): Promise<string | null> {
+  if (!issueKey) return null;
+
+  const res = await api
+    .asApp()
+    .requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+  if (!res.ok) return null;
+
+  const data = (await res.json()) as { fields?: { summary?: string; description?: unknown } };
+  const raw = `${data.fields?.summary || ''} ${JSON.stringify(data.fields?.description || '')}`;
+  const match = ULID_REGEX.exec(raw);
+  return match ? match[0].toUpperCase() : null;
 }
 
 /**

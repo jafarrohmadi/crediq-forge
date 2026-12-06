@@ -30,6 +30,21 @@ modules:
         function: crediq-resolver
       title: Crediq Core Settings
 
+  macro:
+    - key: crediq-gl-macro
+      resource: confluence-macro-ui
+      render: native
+      resolver:
+        function: crediq-resolver
+      title: Crediq Live GL & Portfolio Snapshot
+      description: Embeds real-time Double-Entry GL reconciliation, liquidity utilization, and portfolio health from Crediq Core.
+
+  trigger:
+    - key: crediq-issue-updated
+      function: trigger-issue-updated
+      events:
+        - avi:jira:updated:issue
+
   rovo:mcp:
     - key: crediq-mcp-server
       name: Crediq Core MCP Server
@@ -156,6 +171,8 @@ modules:
       handler: index.actionToggleFreeze
     - key: action-restructure
       handler: index.actionRestructure
+    - key: trigger-issue-updated
+      handler: index.onIssueUpdated
 
 resources:
   - key: icons
@@ -166,6 +183,8 @@ resources:
     path: src/frontend/projectPage.tsx
   - key: admin-page-ui
     path: src/frontend/adminPage.tsx
+  - key: confluence-macro-ui
+    path: src/frontend/confluenceMacro.tsx
 
 permissions:
   scopes:
