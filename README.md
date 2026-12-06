@@ -1,7 +1,7 @@
 # Crediq Credit Ops for Jira & Confluence (`crediq-forge`)
 
 > **Built on Atlassian Forge for Codegeist 2026** — *Apps for Specialized Industries (Finance)*
-> Bonus Category: **Best App with Atlassian MCP** (`rovo:mcp` exposing 8 live tools + open-source [`SKILL.md`](./SKILL.md))
+> Bonus Categories: **Best App with Atlassian MCP** (`rovo:mcp` exposing 8 live tools + [`SKILL.md`](./SKILL.md)) · **Best Agents — Rovo** (`rovo:agent` *Crediq Credit Ops Analyst*)
 
 **Crediq Credit Ops** connects **Jira**, **Confluence**, and **Atlassian MCP (`rovo:mcp`)** directly to the live **Crediq Core Lending Engine** (`https://crediq.id`), turning Jira into an audited, bi-directional Credit Operations & Double-Entry GL Governance cockpit.
 
@@ -15,6 +15,7 @@
 | **`trigger`** (`avi:jira:updated:issue`) | • **Bi-Directional Ledger Guardrail**: When a linked Jira issue is moved to `Done` on the Kanban board, verifies live account state + GL balance and posts `[Crediq Verified]` or `[Crediq Guardrail]` warning. |
 | **`scheduledTrigger`** (`interval: hour`) | • **Autonomous GL Drift & Delinquency Watchdog**: Checks live trial balance & overdue accounts every hour and auto-creates deduplicated Jira alert tickets tagged `crediq-gl-drift` / `crediq-overdue`. |
 | **`macro`** (*Crediq Live GL & Portfolio Snapshot*) | • Embed live Double-Entry GL reconciliation (`BALANCED · 0.0000 DRIFT`), Liquidity Facilities, and portfolio health directly onto **Confluence** pages (*Monthly Risk Committee* / *Audit Sign-off*). |
+| **`rovo:agent`** (*Crediq Credit Ops Analyst*) | • Native Rovo Chat agent grounded in 5 live read-only Crediq actions (`list-credit-accounts`, `get-account-details`, `check-gl-reconciliation`, `list-journal-entries`, `simulate-loan-tenors`). |
 | **`rovo:mcp`** + **8 Reusable `action` Tools** | • Exposes `list-credit-accounts`, `get-account-details`, `originate-credit-account`, `check-gl-reconciliation`, `list-journal-entries`, `simulate-loan-tenors`, `toggle-account-freeze`, and `restructure-credit-account` over Model Context Protocol (MCP). |
 
 ## JQL-Native Ledger Queries

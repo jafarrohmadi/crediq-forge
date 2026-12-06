@@ -58,6 +58,26 @@ modules:
       function: trigger-watchdog
       interval: hour
 
+  rovo:agent:
+    - key: crediq-credit-analyst
+      name: Crediq Credit Ops Analyst
+      description: Read-only assistant for inspecting live credit accounts, double-entry GL reconciliation, and loan tenor comparisons.
+      prompt: >
+        You are a helpful read-only assistant for finance and risk teams using Crediq tools.
+        Retrieve live account status, repayment schedules, General Ledger reconciliation,
+        journal entries, and loan tenor comparisons to answer questions accurately.
+        Always present figures clearly and never perform autonomous approvals.
+      conversationStarters:
+        - Check live General Ledger reconciliation status
+        - List credit accounts and summarize their status
+        - Compare 3, 6, 12, and 24-month installments for Rp 15,000,000 at 24%
+      actions:
+        - list-credit-accounts
+        - get-account-details
+        - check-gl-reconciliation
+        - list-journal-entries
+        - simulate-loan-tenors
+
   rovo:mcp:
     - key: crediq-mcp-server
       name: Crediq Core MCP Server
