@@ -92,10 +92,14 @@ const AdminPage = () => {
       const res = (await invoke('verifyConnection')) as {
         healthOk: boolean;
         authOk: boolean;
+        companyId?: string;
         accountCount: number;
         reconciliation?: { balanced: boolean; entryCount: number } | null;
         error?: string;
       };
+      if (res.companyId) {
+        setCompanyId(res.companyId);
+      }
       if (res.healthOk && res.authOk) {
         const gl = res.reconciliation
           ? ` · GL ${res.reconciliation.balanced ? 'BALANCED' : 'DRIFT'} (${res.reconciliation.entryCount} entries)`

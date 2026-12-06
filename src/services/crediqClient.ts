@@ -137,9 +137,9 @@ export async function saveConfig(input: {
 
   if (input.operatorPasscode && input.operatorPasscode.trim().length > 0) {
     await storage.setSecret(PASSWORD_SECRET_KEY, input.operatorPasscode);
-    // Clear cached token so next request re-authenticates with new credentials
-    await storage.deleteSecret(TOKEN_SECRET_KEY);
   }
+  // Always clear cached token on settings save so next request re-authenticates and syncs company_id
+  await storage.deleteSecret(TOKEN_SECRET_KEY);
 
   return getConfig();
 }
@@ -193,7 +193,7 @@ export async function crediqRequest<T>(
   requireAuth = true
 ): Promise<ApiResult<T>> {
   const cfg = await getConfig();
-  let token = requireAuth ? await getToken(cfg, false) : null;
+  let token = requireAuth ? await getToken(cfg, !cfg.companyId) : null;
 
   if (requireAuth && !token) {
     return {

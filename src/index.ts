@@ -75,10 +75,12 @@ resolver.define('verifyConnection', async () => {
     getReconciliation(),
     listAccounts(),
   ]);
+  const updatedCfg = await getConfig();
   return {
     healthOk: health.ok,
     healthStatus: health.status,
     authOk: rec.ok || accounts.ok,
+    companyId: updatedCfg.companyId,
     reconciliation: rec.ok ? rec.data : null,
     accountCount: accounts.ok && accounts.data ? accounts.data.length : 0,
     error: !health.ok
