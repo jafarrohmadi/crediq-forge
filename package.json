@@ -1,0 +1,25 @@
+{
+  "name": "crediq-forge",
+  "version": "1.0.0",
+  "description": "Crediq Credit Ops for Jira — Live Core Lending Engine context, Double-Entry GL reconciliation, Rovo Risk Analyst Agent, and Atlassian MCP server on Forge.",
+  "main": "src/index.ts",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^6.1.0",
+    "@forge/bridge": "^4.4.0",
+    "@forge/react": "^11.1.0",
+    "@forge/resolver": "^1.6.11",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/react": "^18.3.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.8"
+  }
+}

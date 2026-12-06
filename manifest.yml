@@ -1,0 +1,177 @@
+app:
+  id: ari:cloud:ecosystem::app/8d1a61d5-cba8-4194-a6d1-cd8a4b25b8f3
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jira:issuePanel:
+    - key: crediq-issue-panel
+      resource: issue-panel-ui
+      render: native
+      resolver:
+        function: crediq-resolver
+      title: Crediq Loan Context
+      icon: https://crediq.id/favicon.svg
+
+  jira:projectPage:
+    - key: crediq-portfolio-page
+      resource: project-page-ui
+      render: native
+      resolver:
+        function: crediq-resolver
+      title: Crediq Portfolio & GL
+      icon: https://crediq.id/favicon.svg
+
+  jira:adminPage:
+    - key: crediq-admin-page
+      resource: admin-page-ui
+      render: native
+      resolver:
+        function: crediq-resolver
+      title: Crediq Core Settings
+
+  rovo:mcp:
+    - key: crediq-mcp-server
+      name: Crediq Core MCP Server
+      tools:
+        - list-credit-accounts
+        - get-account-details
+        - check-gl-reconciliation
+        - simulate-loan-tenors
+        - toggle-account-freeze
+        - restructure-credit-account
+
+  action:
+    - key: list-credit-accounts
+      name: List Credit Accounts
+      function: action-list-accounts
+      actionVerb: GET
+      description: Lists live credit accounts from Crediq Core with status, principal,
+        balance, and DPD.
+      inputs:
+        statusFilter:
+          title: Status Filter
+          type: string
+          required: false
+          description: Optional status filter (PENDING, ACTIVE, OVERDUE, FROZEN, DEFAULT,
+            CLOSED).
+
+    - key: get-account-details
+      name: Get Credit Account & Schedule
+      function: action-get-account
+      actionVerb: GET
+      description: Fetches a specific Crediq credit account and its amortization
+        repayment schedule.
+      inputs:
+        accountId:
+          title: Account ID
+          type: string
+          required: true
+          description: The Crediq credit account ULID.
+
+    - key: check-gl-reconciliation
+      name: Check GL Reconciliation & Funding
+      function: action-check-gl
+      actionVerb: GET
+      description: Checks double-entry General Ledger balance (total debits vs
+        credits, drift) and liquidity facility utilization.
+      inputs: {}
+
+    - key: simulate-loan-tenors
+      name: Simulate Loan Tenors
+      function: action-simulate-tenors
+      actionVerb: GET
+      description: Runs a deterministic stateless amortization comparison across
+        tenors using Crediq Core.
+      inputs:
+        principal:
+          title: Principal Amount (IDR)
+          type: number
+          required: true
+          description: Loan principal amount in IDR (e.g. 15000000).
+        annualRatePercent:
+          title: Annual Interest Rate (%)
+          type: number
+          required: true
+          description: Annual interest rate in percent (e.g. 24).
+        interestType:
+          title: Interest Type
+          type: string
+          required: false
+          description: DECLINING_BALANCE (default) or FLAT.
+
+    - key: toggle-account-freeze
+      name: Freeze or Unfreeze Credit Account
+      function: action-toggle-freeze
+      actionVerb: UPDATE
+      description: Freezes an active credit account (halting EOD accruals) or
+        unfreezes a frozen account.
+      inputs:
+        accountId:
+          title: Account ID
+          type: string
+          required: true
+          description: The Crediq credit account ULID.
+        action:
+          title: Action
+          type: string
+          required: true
+          description: Either "freeze" or "unfreeze".
+
+    - key: restructure-credit-account
+      name: Restructure Credit Account
+      function: action-restructure
+      actionVerb: UPDATE
+      description: Restructures an active or overdue credit account to a new tenor and
+        annual interest rate.
+      inputs:
+        accountId:
+          title: Account ID
+          type: string
+          required: true
+          description: The Crediq credit account ULID.
+        newTenorMonths:
+          title: New Tenor (Months)
+          type: number
+          required: true
+          description: Target number of monthly installments (e.g. 6 or 12).
+        newAnnualRatePercent:
+          title: New Annual Interest Rate (%)
+          type: number
+          required: true
+          description: New annual interest rate in percent (e.g. 18).
+
+  function:
+    - key: crediq-resolver
+      handler: index.handler
+    - key: action-list-accounts
+      handler: index.actionListAccounts
+    - key: action-get-account
+      handler: index.actionGetAccount
+    - key: action-check-gl
+      handler: index.actionCheckGl
+    - key: action-simulate-tenors
+      handler: index.actionSimulateTenors
+    - key: action-toggle-freeze
+      handler: index.actionToggleFreeze
+    - key: action-restructure
+      handler: index.actionRestructure
+
+resources:
+  - key: issue-panel-ui
+    path: src/frontend/issuePanel.tsx
+  - key: project-page-ui
+    path: src/frontend/projectPage.tsx
+  - key: admin-page-ui
+    path: src/frontend/adminPage.tsx
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+  external:
+    fetch:
+      backend:
+        - address: https://crediq.id
+        - address: https://*.crediq.id
