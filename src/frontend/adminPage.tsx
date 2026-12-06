@@ -35,7 +35,7 @@ interface ConfigState {
 
 const AdminPage = () => {
   const [baseUrl, setBaseUrl] = useState('https://crediq.id');
-  const [companyId, setCompanyId] = useState('00000000-0000-0000-0000-000000000001');
+  const [companyId, setCompanyId] = useState('');
   const [operatorEmail, setOperatorEmail] = useState('');
   const [operatorPasscode, setOperatorPasscode] = useState('');
   const [watchdogProjectKey, setWatchdogProjectKey] = useState('KAN');
@@ -52,7 +52,7 @@ const AdminPage = () => {
       const cfg = (await invoke('getConfig')) as ConfigState;
       if (cfg) {
         setBaseUrl(cfg.baseUrl || 'https://crediq.id');
-        setCompanyId(cfg.companyId || '00000000-0000-0000-0000-000000000001');
+        setCompanyId(cfg.companyId || '');
         setOperatorEmail(cfg.operatorEmail || '');
         setWatchdogProjectKey(cfg.watchdogProjectKey || 'KAN');
         setConfigured(Boolean(cfg.credentialsConfigured));
@@ -157,8 +157,15 @@ const AdminPage = () => {
         <Label labelFor="base-url">Crediq Core Base URL</Label>
         <Textfield id="base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
 
-        <Label labelFor="company-id">Tenant Company ID (X-Company-Id)</Label>
-        <Textfield id="company-id" value={companyId} onChange={(e) => setCompanyId(e.target.value)} />
+        <Label labelFor="company-id">
+          Tenant Company ID (optional — auto-detected from operator sign-in)
+        </Label>
+        <Textfield
+          id="company-id"
+          placeholder="Auto-detected UUIDv4 on Verify Connection"
+          value={companyId}
+          onChange={(e) => setCompanyId(e.target.value)}
+        />
 
         <Label labelFor="op-email">Operator Email</Label>
         <Textfield

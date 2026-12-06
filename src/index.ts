@@ -62,7 +62,7 @@ resolver.define('saveConfig', async ({ payload }) => {
   };
   return saveConfig({
     baseUrl: data.baseUrl || 'https://crediq.id',
-    companyId: data.companyId || '00000000-0000-0000-0000-000000000001',
+    companyId: data.companyId || '',
     operatorEmail: data.operatorEmail || '',
     watchdogProjectKey: data.watchdogProjectKey,
     operatorPasscode: data.operatorPasscode,

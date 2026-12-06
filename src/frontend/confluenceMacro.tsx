@@ -69,8 +69,11 @@ const ConfluenceGlMacro = () => {
 
   if (data?.error) {
     return (
-      <SectionMessage appearance="warning" title="Crediq Core Not Connected">
-        <Text>{data.error}</Text>
+      <SectionMessage appearance="warning" title="Crediq Core Not Connected in Confluence">
+        <Text>
+          {data.error} Open Confluence Settings → Crediq Core Settings to configure your Crediq
+          operator credentials for Confluence.
+        </Text>
       </SectionMessage>
     );
   }

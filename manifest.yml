@@ -30,6 +30,14 @@ modules:
         function: crediq-resolver
       title: Crediq Core Settings
 
+  confluence:globalSettings:
+    - key: crediq-confluence-settings
+      resource: admin-page-ui
+      render: native
+      resolver:
+        function: crediq-resolver
+      title: Crediq Core Settings
+
   macro:
     - key: crediq-gl-macro
       resource: confluence-macro-ui

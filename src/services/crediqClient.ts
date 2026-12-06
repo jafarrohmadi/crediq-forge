@@ -2,7 +2,7 @@ import api, { storage } from '@forge/api';
 import crypto from 'crypto';
 
 export const DEFAULT_BASE_URL = 'https://crediq.id';
-export const DEFAULT_COMPANY_ID = '00000000-0000-0000-0000-000000000001';
+export const DEFAULT_COMPANY_ID = '';
 
 const CONFIG_KEY = 'crediq:config';
 const PASSWORD_SECRET_KEY = 'crediq:operator_password';
@@ -165,10 +165,12 @@ async function authenticate(cfg: CrediqConfig): Promise<string | null> {
 
   await storage.setSecret(TOKEN_SECRET_KEY, body.token);
   if (body.user?.company_id && body.user.company_id !== cfg.companyId) {
+    cfg.companyId = body.user.company_id;
     await storage.set(CONFIG_KEY, {
       baseUrl: cfg.baseUrl,
       companyId: body.user.company_id,
       operatorEmail: cfg.operatorEmail,
+      watchdogProjectKey: cfg.watchdogProjectKey,
     });
   }
   return body.token;
@@ -205,8 +207,10 @@ export async function crediqRequest<T>(
   const execute = async (authToken: string | null) => {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'X-Company-Id': cfg.companyId,
     };
+    if (cfg.companyId) {
+      headers['X-Company-Id'] = cfg.companyId;
+    }
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }

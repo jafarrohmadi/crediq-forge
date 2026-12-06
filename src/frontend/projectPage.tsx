@@ -61,10 +61,12 @@ interface PortfolioData {
 }
 
 interface TenorComparisonRow {
-  tenor: number;
-  monthly_payment: string;
-  total_interest: string;
-  total_payment: string;
+  tenor_months?: number;
+  tenor?: number;
+  pmt?: number | string;
+  monthly_payment?: number | string;
+  total_interest: number | string;
+  total_payment: number | string;
 }
 
 const formatIDR = (n: number | string) =>
@@ -287,15 +289,19 @@ const ProjectPage = () => {
     ],
   };
 
-  const simTableRows = simRows.map((r) => ({
-    key: `tenor-${r.tenor}`,
-    cells: [
-      { key: 'tenor', content: `${r.tenor} months` },
-      { key: 'monthly', content: formatIDR(r.monthly_payment) },
-      { key: 'interest', content: formatIDR(r.total_interest) },
-      { key: 'total', content: formatIDR(r.total_payment) },
-    ],
-  }));
+  const simTableRows = simRows.map((r, idx) => {
+    const months = r.tenor_months ?? r.tenor ?? idx + 1;
+    const monthly = r.pmt ?? r.monthly_payment ?? 0;
+    return {
+      key: `tenor-${months}`,
+      cells: [
+        { key: 'tenor', content: `${months} months` },
+        { key: 'monthly', content: formatIDR(monthly) },
+        { key: 'interest', content: formatIDR(r.total_interest) },
+        { key: 'total', content: formatIDR(r.total_payment) },
+      ],
+    };
+  });
 
   return (
     <Stack space="space.250">
