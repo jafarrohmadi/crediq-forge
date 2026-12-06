@@ -12,7 +12,34 @@ export interface CrediqConfig {
   baseUrl: string;
   companyId: string;
   operatorEmail: string;
+  watchdogProjectKey: string;
   credentialsConfigured: boolean;
+}
+
+export interface CrediqProduct {
+  id: string;
+  name: string;
+  repaymentStructure: string;
+  interestType: string;
+  interestRatePercent: number;
+  defaultTenorMonths: number;
+}
+
+export interface CrediqJournalLine {
+  glAccountCode: string;
+  entryType: string;
+  amount: number;
+}
+
+export interface CrediqJournalEntry {
+  id: string;
+  accountId: string;
+  entryDate: string;
+  description: string;
+  lines: CrediqJournalLine[];
+  totalDebit: number;
+  totalCredit: number;
+  balanced: boolean;
 }
 
 export interface CrediqAccount {
@@ -80,6 +107,7 @@ export async function getConfig(): Promise<CrediqConfig> {
     baseUrl: (saved?.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, ''),
     companyId: saved?.companyId || DEFAULT_COMPANY_ID,
     operatorEmail: saved?.operatorEmail || '',
+    watchdogProjectKey: saved?.watchdogProjectKey || '',
     credentialsConfigured: Boolean(secret),
   };
 }
@@ -88,20 +116,27 @@ export async function saveConfig(input: {
   baseUrl: string;
   companyId: string;
   operatorEmail: string;
-  operatorPassword?: string;
+  watchdogProjectKey?: string;
+  operatorPasscode?: string;
 }): Promise<CrediqConfig> {
+  const existing = (await storage.get(CONFIG_KEY)) as Partial<CrediqConfig> | undefined;
   const cleanUrl = (input.baseUrl || DEFAULT_BASE_URL).trim().replace(/\/$/, '');
   const cleanCompany = (input.companyId || DEFAULT_COMPANY_ID).trim();
   const cleanEmail = (input.operatorEmail || '').trim();
+  const cleanProject =
+    input.watchdogProjectKey !== undefined
+      ? input.watchdogProjectKey.trim().toUpperCase()
+      : existing?.watchdogProjectKey || '';
 
   await storage.set(CONFIG_KEY, {
     baseUrl: cleanUrl,
     companyId: cleanCompany,
     operatorEmail: cleanEmail,
+    watchdogProjectKey: cleanProject,
   });
 
-  if (input.operatorPassword && input.operatorPassword.trim().length > 0) {
-    await storage.setSecret(PASSWORD_SECRET_KEY, input.operatorPassword);
+  if (input.operatorPasscode && input.operatorPasscode.trim().length > 0) {
+    await storage.setSecret(PASSWORD_SECRET_KEY, input.operatorPasscode);
     // Clear cached token so next request re-authenticates with new credentials
     await storage.deleteSecret(TOKEN_SECRET_KEY);
   }
@@ -396,5 +431,119 @@ export async function compareTenors(input: {
       tenors: input.tenors || [3, 6, 12, 24],
     },
     false
+  );
+}
+
+export async function listProducts(): Promise<ApiResult<CrediqProduct[]>> {
+  const res = await crediqRequest<Array<Record<string, unknown>>>('GET', '/api/v1/products');
+  if (!res.ok || !Array.isArray(res.data)) {
+    return { ok: false, status: res.status, data: null, error: res.error };
+  }
+  return {
+    ok: true,
+    status: res.status,
+    data: res.data.map((p) => {
+      const rate = Number(p.interest_rate || 0);
+      const ratePct = rate > 0 && rate <= 1 ? Number((rate * 100).toFixed(2)) : rate;
+      return {
+        id: String(p.id || ''),
+        name: String(p.name || 'Credit Product'),
+        repaymentStructure: String(p.repayment_structure || 'INSTALLMENT_BASED'),
+        interestType: String(p.interest_type || 'DECLINING_BALANCE'),
+        interestRatePercent: ratePct,
+        defaultTenorMonths: Number(p.repayment_number_of_installments || p.max_tenor || 6),
+      };
+    }),
+  };
+}
+
+export async function originateAccount(input: {
+  productId: string;
+  borrowerName: string;
+  borrowerEmail: string;
+  principal: number;
+  tenorMonths?: number;
+}): Promise<ApiResult<{ id: string; state?: string }>> {
+  const userId =
+    input.borrowerEmail.trim() ||
+    input.borrowerName.trim().toLowerCase().replace(/\s+/g, '.') ||
+    'jira-borrower';
+  return crediqRequest<{ id: string; state?: string }>('POST', '/api/v1/credit-accounts', {
+    credit_product_id: input.productId,
+    user_id: userId,
+    currency_code: 'IDR',
+    credit_limit: String(input.principal),
+    billing_cycle_date: 1,
+    metadata: {
+      borrower_name: input.borrowerName.trim() || userId,
+      borrower_email: input.borrowerEmail.trim(),
+      tenor_months: input.tenorMonths || 6,
+      source: 'jira-forge',
+    },
+  });
+}
+
+export async function listJournalEntries(): Promise<ApiResult<CrediqJournalEntry[]>> {
+  const res = await crediqRequest<Array<Record<string, unknown>>>('GET', '/api/v1/journal-entries');
+  if (!res.ok || !Array.isArray(res.data)) {
+    return { ok: false, status: res.status, data: null, error: res.error };
+  }
+  return {
+    ok: true,
+    status: res.status,
+    data: res.data.map((j) => {
+      const rawLines = Array.isArray(j.lines) ? (j.lines as Array<Record<string, unknown>>) : [];
+      const lines: CrediqJournalLine[] = rawLines.map((l) => ({
+        glAccountCode: String(l.gl_account_code || l.account_code || 'GL'),
+        entryType: String(l.entry_type || 'DEBIT').toUpperCase(),
+        amount: Number(l.amount ?? l.debit ?? l.credit ?? 0),
+      }));
+      const totalDebit = lines
+        .filter((l) => l.entryType === 'DEBIT')
+        .reduce((s, l) => s + l.amount, 0);
+      const totalCredit = lines
+        .filter((l) => l.entryType === 'CREDIT')
+        .reduce((s, l) => s + l.amount, 0);
+      return {
+        id: String(j.id || ''),
+        accountId: String(j.account_id || j.credit_account_id || ''),
+        entryDate: String(j.entry_date || j.created_at || '').slice(0, 10),
+        description: String(j.description || 'Core GL Entry'),
+        lines,
+        totalDebit,
+        totalCredit,
+        balanced: Math.abs(totalDebit - totalCredit) < 0.01,
+      };
+    }),
+  };
+}
+
+export async function earlySettleAccount(
+  accountId: string,
+  amount: number,
+  reference: string
+): Promise<ApiResult<unknown>> {
+  return crediqRequest(
+    'POST',
+    `/api/v1/credit-accounts/${encodeURIComponent(accountId)}/early-settle`,
+    {
+      amount: String(amount),
+      payment_method: 'BANK_TRANSFER',
+      payment_channel: 'JIRA_OPS',
+      external_reference: reference,
+    }
+  );
+}
+
+export async function writeOffAccount(
+  accountId: string,
+  amount: number
+): Promise<ApiResult<unknown>> {
+  return crediqRequest(
+    'POST',
+    `/api/v1/credit-accounts/${encodeURIComponent(accountId)}/write-off`,
+    {
+      written_off_amount: amount,
+    }
   );
 }

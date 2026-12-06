@@ -47,6 +47,16 @@ interface PortfolioData {
     totalFacilityLimit: number;
     utilizedFacility: number;
   }>;
+  journals: Array<{
+    id: string;
+    accountId: string;
+    entryDate: string;
+    description: string;
+    lines: Array<{ glAccountCode: string; entryType: string; amount: number }>;
+    totalDebit: number;
+    totalCredit: number;
+    balanced: boolean;
+  }>;
   error?: string;
 }
 
@@ -226,6 +236,48 @@ const ProjectPage = () => {
     ],
   }));
 
+  const journalHead = {
+    cells: [
+      { key: 'date', content: 'Date' },
+      { key: 'acc', content: 'Account' },
+      { key: 'desc', content: 'Event / Description' },
+      { key: 'dr', content: 'Debits' },
+      { key: 'cr', content: 'Credits' },
+      { key: 'bal', content: 'Check' },
+    ],
+  };
+
+  const journalRows = (data?.journals || []).map((j) => ({
+    key: j.id,
+    cells: [
+      { key: 'date', content: j.entryDate },
+      { key: 'acc', content: j.accountId ? j.accountId.slice(0, 12) : '—' },
+      { key: 'desc', content: j.description.slice(0, 48) },
+      {
+        key: 'dr',
+        content: j.lines
+          .filter((l) => l.entryType === 'DEBIT')
+          .map((l) => `${l.glAccountCode}: ${formatIDR(l.amount)}`)
+          .join(' | '),
+      },
+      {
+        key: 'cr',
+        content: j.lines
+          .filter((l) => l.entryType === 'CREDIT')
+          .map((l) => `${l.glAccountCode}: ${formatIDR(l.amount)}`)
+          .join(' | '),
+      },
+      {
+        key: 'bal',
+        content: (
+          <Lozenge appearance={j.balanced ? 'success' : 'removed'}>
+            {j.balanced ? 'BALANCED' : 'UNBALANCED'}
+          </Lozenge>
+        ),
+      },
+    ],
+  }));
+
   const simHead = {
     cells: [
       { key: 'tenor', content: 'Tenor' },
@@ -263,6 +315,7 @@ const ProjectPage = () => {
       <Tabs id="crediq-project-tabs">
         <TabList>
           <Tab>Portfolio & GL ({accounts.length})</Tab>
+          <Tab>General Ledger Journals ({(data?.journals || []).length})</Tab>
           <Tab>Loan Tenor Simulator</Tab>
         </TabList>
 
@@ -339,6 +392,25 @@ const ProjectPage = () => {
                 emptyView={<Text>No credit accounts match the selected filter.</Text>}
               />
             </Stack>
+          </Stack>
+        </TabPanel>
+
+        <TabPanel>
+          <Stack space="space.200">
+            {rec && (
+              <SectionMessage appearance={rec.balanced ? 'success' : 'error'}>
+                <Text>
+                  Double-Entry Trial Balance: <Strong>{rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}</Strong>{' '}
+                  · Σ Debits {formatIDR(rec.totalDebits)} === Σ Credits {formatIDR(rec.totalCredits)}{' '}
+                  (Drift: {rec.drift} across {rec.entryCount} entries)
+                </Text>
+              </SectionMessage>
+            )}
+            <DynamicTable
+              head={journalHead}
+              rows={journalRows}
+              emptyView={<Text>No journal entries found.</Text>}
+            />
           </Stack>
         </TabPanel>
 

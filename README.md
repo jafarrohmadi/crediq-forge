@@ -1,19 +1,31 @@
-# Crediq Credit Ops for Jira (`crediq-forge`)
+# Crediq Credit Ops for Jira & Confluence (`crediq-forge`)
 
 > **Built on Atlassian Forge for Codegeist 2026** — *Apps for Specialized Industries (Finance)*
-> Bonus Categories: **Best Agents (Rovo)** · **Best App with Atlassian MCP** · **Best Marketplace Published App**
+> Bonus Categories: **Best App with Atlassian MCP** · **Best Agents (8 Reusable Actions)** · **Best Marketplace Published App**
 
-**Crediq Credit Ops for Jira** connects Jira, Rovo, and MCP clients directly to the live **Crediq Core Lending Engine** (`https://crediq.id`), bringing real-time credit account telemetry, repayment schedules, double-entry General Ledger reconciliation, and audited servicing actions into the workflow where Risk, Operations, and Finance teams already collaborate.
+**Crediq Credit Ops** connects **Jira**, **Confluence**, and **Atlassian MCP (`rovo:mcp`)** directly to the live **Crediq Core Lending Engine** (`https://crediq.id`), turning Jira into an audited, bi-directional Credit Operations & Double-Entry GL Governance cockpit.
 
-## Features & Forge Modules
+## Full Feature Matrix (Crediq × Atlassian)
 
-| Forge Module | Purpose |
+| Forge Module | Capabilities |
 |---|---|
-| `jira:issuePanel` (**Crediq Loan Context**) | Link any Jira ticket to a live Crediq Credit Account. Inspect principal, outstanding balance, DPD, amortization schedule, and run **Disburse**, **Freeze/Unfreeze**, **Record Payment**, or **Restructure** — with automatic ADF audit comments posted back to the Jira issue. |
-| `jira:projectPage` (**Crediq Portfolio & GL**) | Live portfolio KPIs, **Double-Entry GL Reconciliation** (`GET /api/v1/reconciliation` — `Σ DR === Σ CR`), liquidity headroom (`GET /api/v1/funding`), and 1-click **Create Jira Ticket** escalation for any account. |
-| `jira:adminPage` (**Crediq Core Settings**) | Securely configure Base URL (`https://crediq.id`), Tenant Company ID, and Operator credentials in Forge encrypted secret storage, with 1-click **Verify Connection**. |
-| `rovo:agent` (**Crediq Risk & Ledger Analyst**) | Natural-language Rovo Agent grounded in 6 live Crediq actions (account inspection, delinquent triage, GL drift check, deterministic tenor simulation, freeze/unfreeze, restructure). |
-| `rovo:mcp` (**Crediq MCP Server**) | Exposes all 6 Crediq actions as Model Context Protocol (MCP) tools for Rovo Studio and external MCP clients. |
+| **`jira:issuePanel`** (*Crediq Loan Context*) | • Auto-detects 26-char Crediq ULIDs in issue summary/description, or link existing accounts.<br>• **Originate New Loan** (`POST /api/v1/credit-accounts`) directly from a Jira ticket.<br>• Live telemetry (Principal, Outstanding, Paid, DPD, Repayment Schedule).<br>• Full lifecycle actions: **Disburse**, **Freeze/Unfreeze**, **Record Payment**, **Restructure**, **Early Settle**, **Write-Off**.<br>• Auto-posts `[Crediq Core Audit]` ADF comments, **auto-transitions Jira workflow** (`In Progress` / `Done`), and **syncs JQL labels** (`crediq-pending`, `crediq-active`, `crediq-frozen`, `crediq-overdue`, `crediq-closed`, `crediq-written-off`). |
+| **`jira:projectPage`** (*Crediq Portfolio & GL*) | • **Tab 1 — Portfolio & GL**: Live KPIs, Double-Entry GL `BALANCED` status, Liquidity Facilities, status filter (`ALL/ACTIVE/PENDING/FROZEN/OVERDUE`), and 1-click **Create Jira Ticket** escalation.<br>• **Tab 2 — General Ledger Journals**: Live double-entry debit/credit journal entries (`GET /api/v1/journal-entries`).<br>• **Tab 3 — Loan Tenor Simulator**: Live stateless comparison (`POST /public/v1/compare-tenors`). |
+| **`jira:adminPage`** (*Crediq Core & Watchdog Settings*) | • Encrypted secret storage (`storage.setSecret`) for Crediq operator credentials.<br>• 1-click **Verify Connection (`/health` + GL)**.<br>• Configure **Watchdog Target Jira Project Key** + **Run Watchdog Check Now** button. |
+| **`trigger`** (`avi:jira:updated:issue`) | • **Bi-Directional Ledger Guardrail**: When a linked Jira issue is moved to `Done` on the Kanban board, verifies live account state + GL balance and posts `[Crediq Verified]` or `[Crediq Guardrail]` warning. |
+| **`scheduledTrigger`** (`interval: hour`) | • **Autonomous GL Drift & Delinquency Watchdog**: Checks live trial balance & overdue accounts every hour and auto-creates deduplicated Jira alert tickets tagged `crediq-gl-drift` / `crediq-overdue`. |
+| **`macro`** (*Crediq Live GL & Portfolio Snapshot*) | • Embed live Double-Entry GL reconciliation (`BALANCED · 0.0000 DRIFT`), Liquidity Facilities, and portfolio health directly onto **Confluence** pages (*Monthly Risk Committee* / *Audit Sign-off*). |
+| **`rovo:mcp`** + **8 Reusable `action` Tools** | • Exposes `list-credit-accounts`, `get-account-details`, `originate-credit-account`, `check-gl-reconciliation`, `list-journal-entries`, `simulate-loan-tenors`, `toggle-account-freeze`, and `restructure-credit-account` over Model Context Protocol (MCP). |
+
+## JQL-Native Ledger Queries
+
+Because every linked ticket automatically syncs its live Crediq state label, Risk & Ops teams can build native Jira Filters, Dashboards, and SLAs:
+
+```jql
+labels = crediq-frozen
+labels = crediq-overdue ORDER BY updated DESC
+labels = crediq-gl-drift
+```
 
 ## Quick Start
 
@@ -22,19 +34,9 @@ npm install
 npm run typecheck
 npm test
 
-# Authenticate & register your Forge app
 forge login
-forge register
-
-# Deploy & install on your Jira Cloud developer site
-forge deploy
-forge install --product jira
+forge deploy -e development
+forge deploy -e production
+forge install --product jira --site <your-site>.atlassian.net
+forge install --product confluence --site <your-site>.atlassian.net
 ```
-
-## Judge Testing Guide
-
-1. Install the app via the Forge distribution link (**Start sharing your app**).
-2. Open **Jira Settings → Apps → Crediq Core Settings**, enter the live endpoint `https://crediq.id` and demo operator credentials provided in the Devpost submission notes, then click **Save Settings** → **Verify Connection**.
-3. Open any Jira project → **Crediq Portfolio & GL** to view live credit accounts, double-entry GL balance (`BALANCED`, `0.0000` drift), and click **Create Jira Ticket** on any account.
-4. Open the created ticket → **Crediq Loan Context** panel to inspect the live schedule and test **Freeze / Unfreeze** or **Record Payment** — observe the automatic `[Crediq Core Audit]` comment posted to the issue.
-5. Open **Rovo** → select **Crediq Risk & Ledger Analyst** and try any conversation starter.

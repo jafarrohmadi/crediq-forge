@@ -7,16 +7,30 @@ import ForgeReconciler, {
   Lozenge,
   SectionMessage,
   Stack,
+  Strong,
   Text,
   Textfield,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
+interface WatchdogSummary {
+  ranAt: string;
+  projectKey: string;
+  glBalanced: boolean;
+  glDrift: string;
+  accountsChecked: number;
+  overdueFound: number;
+  ticketsCreated: string[];
+  note?: string;
+}
+
 interface ConfigState {
   baseUrl: string;
   companyId: string;
   operatorEmail: string;
+  watchdogProjectKey: string;
   credentialsConfigured: boolean;
+  lastWatchdog?: WatchdogSummary | null;
 }
 
 const AdminPage = () => {
@@ -24,7 +38,9 @@ const AdminPage = () => {
   const [companyId, setCompanyId] = useState('00000000-0000-0000-0000-000000000001');
   const [operatorEmail, setOperatorEmail] = useState('');
   const [operatorPasscode, setOperatorPasscode] = useState('');
+  const [watchdogProjectKey, setWatchdogProjectKey] = useState('KAN');
   const [configured, setConfigured] = useState(false);
+  const [lastWatchdog, setLastWatchdog] = useState<WatchdogSummary | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
     appearance: 'information' | 'success' | 'error';
@@ -38,7 +54,9 @@ const AdminPage = () => {
         setBaseUrl(cfg.baseUrl || 'https://crediq.id');
         setCompanyId(cfg.companyId || '00000000-0000-0000-0000-000000000001');
         setOperatorEmail(cfg.operatorEmail || '');
+        setWatchdogProjectKey(cfg.watchdogProjectKey || 'KAN');
         setConfigured(Boolean(cfg.credentialsConfigured));
+        setLastWatchdog(cfg.lastWatchdog || null);
       }
     })();
   }, []);
@@ -51,13 +69,14 @@ const AdminPage = () => {
         baseUrl,
         companyId,
         operatorEmail,
+        watchdogProjectKey,
         operatorPasscode,
       })) as ConfigState;
       setConfigured(Boolean(saved.credentialsConfigured));
       setOperatorPasscode('');
       setStatusMsg({
         appearance: 'success',
-        text: 'Crediq Core connection settings saved securely in Forge encrypted storage.',
+        text: 'Crediq Core connection & Watchdog settings saved securely in Forge encrypted storage.',
       });
     } catch (err) {
       setStatusMsg({ appearance: 'error', text: String(err) });
@@ -96,12 +115,32 @@ const AdminPage = () => {
     }
   };
 
+  const handleRunWatchdog = async () => {
+    setSaving(true);
+    setStatusMsg(null);
+    try {
+      const res = (await invoke('runWatchdogNow')) as WatchdogSummary;
+      setLastWatchdog(res);
+      setStatusMsg({
+        appearance: res.glBalanced ? 'success' : 'error',
+        text: `Watchdog completed: ${res.accountsChecked} accounts checked · GL ${
+          res.glBalanced ? 'BALANCED' : `DRIFT ${res.glDrift}`
+        } · ${res.note || ''}`,
+      });
+    } catch (err) {
+      setStatusMsg({ appearance: 'error', text: String(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Stack space="space.200">
-      <Heading as="h2">Crediq Core Connection Settings</Heading>
+      <Heading as="h2">Crediq Core & Autonomous Watchdog Settings</Heading>
       <Text>
-        Configure the live Crediq Core Lending Engine endpoint and operator credentials. Secrets are stored
-        in Forge encrypted secret storage and never exposed to the browser.
+        Configure the live Crediq Core Lending Engine endpoint, operator credentials, and hourly GL
+        Drift & Delinquency Watchdog target Jira project. Secrets are stored in Forge encrypted
+        secret storage.
       </Text>
 
       <Lozenge appearance={configured ? 'success' : 'moved'}>
@@ -137,6 +176,15 @@ const AdminPage = () => {
           value={operatorPasscode}
           onChange={(e) => setOperatorPasscode(e.target.value)}
         />
+
+        <Label labelFor="watchdog-project">
+          Autonomous Watchdog Target Jira Project Key (e.g. KAN)
+        </Label>
+        <Textfield
+          id="watchdog-project"
+          value={watchdogProjectKey}
+          onChange={(e) => setWatchdogProjectKey(e.target.value)}
+        />
       </Stack>
 
       <ButtonGroup>
@@ -146,7 +194,21 @@ const AdminPage = () => {
         <Button isDisabled={saving} onClick={() => void handleVerify()}>
           Verify Connection (/health + GL)
         </Button>
+        <Button appearance="subtle" isDisabled={saving} onClick={() => void handleRunWatchdog()}>
+          Run Watchdog Check Now
+        </Button>
       </ButtonGroup>
+
+      {lastWatchdog && (
+        <SectionMessage appearance="information" title="Last Autonomous Watchdog Run">
+          <Text>
+            <Strong>{lastWatchdog.ranAt}</Strong> · Project: {lastWatchdog.projectKey || '(not set)'}{' '}
+            · Checked {lastWatchdog.accountsChecked} accounts ({lastWatchdog.overdueFound} overdue) ·
+            GL {lastWatchdog.glBalanced ? 'BALANCED' : `DRIFT ${lastWatchdog.glDrift}`} ·{' '}
+            {lastWatchdog.note}
+          </Text>
+        </SectionMessage>
+      )}
     </Stack>
   );
 };

@@ -116,6 +116,55 @@ export async function detectUlidInJiraIssue(issueKey: string): Promise<string | 
   return match ? match[0].toUpperCase() : null;
 }
 
+const CREDIQ_STATE_LABELS = new Set([
+  'crediq-pending',
+  'crediq-active',
+  'crediq-frozen',
+  'crediq-overdue',
+  'crediq-default',
+  'crediq-closed',
+  'crediq-written-off',
+]);
+
+export function stateToJiraLabel(crediqState: string): string {
+  const normalized = (crediqState || 'active').trim().toLowerCase().replace(/_/g, '-');
+  return `crediq-${normalized}`;
+}
+
+/**
+ * Syncs a JQL-searchable Crediq state label (e.g. crediq-frozen, crediq-active) on a Jira issue
+ * while preserving all non-Crediq user labels.
+ */
+export async function syncJiraStatusLabel(
+  issueKey: string,
+  crediqState: string
+): Promise<boolean> {
+  if (!issueKey || !crediqState) return false;
+
+  const getRes = await api
+    .asApp()
+    .requestJira(route`/rest/api/3/issue/${issueKey}?fields=labels`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+  if (!getRes.ok) return false;
+
+  const data = (await getRes.json()) as { fields?: { labels?: string[] } };
+  const existing = Array.isArray(data.fields?.labels) ? data.fields!.labels : [];
+  const nextLabel = stateToJiraLabel(crediqState);
+  const preserved = existing.filter((l) => !CREDIQ_STATE_LABELS.has(l.toLowerCase()));
+  if (!preserved.includes(nextLabel)) {
+    preserved.push(nextLabel);
+  }
+
+  const putRes = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ fields: { labels: preserved } }),
+  });
+  return putRes.ok;
+}
+
 /**
  * Creates a Jira task in the given project pre-linked to a Crediq credit account.
  */
@@ -123,6 +172,7 @@ export async function createEscalationIssue(input: {
   projectKey: string;
   summary: string;
   description: string;
+  labels?: string[];
 }): Promise<{ ok: boolean; issueKey?: string; error?: string }> {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue`, {
     method: 'POST',
@@ -132,6 +182,7 @@ export async function createEscalationIssue(input: {
         project: { key: input.projectKey },
         issuetype: { name: 'Task' },
         summary: input.summary,
+        ...(input.labels && input.labels.length > 0 ? { labels: input.labels } : {}),
         description: {
           type: 'doc',
           version: 1,

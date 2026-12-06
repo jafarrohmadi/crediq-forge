@@ -45,13 +45,20 @@ modules:
       events:
         - avi:jira:updated:issue
 
+  scheduledTrigger:
+    - key: crediq-watchdog
+      function: trigger-watchdog
+      interval: hour
+
   rovo:mcp:
     - key: crediq-mcp-server
       name: Crediq Core MCP Server
       tools:
         - list-credit-accounts
         - get-account-details
+        - originate-credit-account
         - check-gl-reconciliation
+        - list-journal-entries
         - simulate-loan-tenors
         - toggle-account-freeze
         - restructure-credit-account
@@ -91,6 +98,50 @@ modules:
       description: Checks double-entry General Ledger balance (total debits vs
         credits, drift) and liquidity facility utilization.
       inputs: {}
+
+    - key: list-journal-entries
+      name: List Double-Entry GL Journals
+      function: action-list-journals
+      actionVerb: GET
+      description: Lists recent double-entry General Ledger journal entries with debit and credit lines.
+      inputs:
+        limit:
+          title: Max Entries
+          type: number
+          required: false
+          description: Maximum number of journal entries to return (default 20, max 50).
+
+    - key: originate-credit-account
+      name: Originate Credit Account
+      function: action-originate
+      actionVerb: CREATE
+      description: Originates a new PENDING credit account in Crediq Core for a borrower and product.
+      inputs:
+        productId:
+          title: Credit Product ID
+          type: string
+          required: true
+          description: UUID of the Crediq credit product.
+        borrowerName:
+          title: Borrower Name
+          type: string
+          required: true
+          description: Full name of the borrower or company.
+        borrowerEmail:
+          title: Borrower Email
+          type: string
+          required: false
+          description: Contact email for the borrower.
+        principal:
+          title: Principal Amount (IDR)
+          type: number
+          required: true
+          description: Credit limit or loan principal in IDR.
+        tenorMonths:
+          title: Tenor (Months)
+          type: number
+          required: false
+          description: Number of monthly installments (default 6).
 
     - key: simulate-loan-tenors
       name: Simulate Loan Tenors
@@ -165,6 +216,10 @@ modules:
       handler: index.actionGetAccount
     - key: action-check-gl
       handler: index.actionCheckGl
+    - key: action-list-journals
+      handler: index.actionListJournals
+    - key: action-originate
+      handler: index.actionOriginateAccount
     - key: action-simulate-tenors
       handler: index.actionSimulateTenors
     - key: action-toggle-freeze
@@ -173,6 +228,8 @@ modules:
       handler: index.actionRestructure
     - key: trigger-issue-updated
       handler: index.onIssueUpdated
+    - key: trigger-watchdog
+      handler: index.onScheduledWatchdog
 
 resources:
   - key: icons
