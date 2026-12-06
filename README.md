@@ -1,7 +1,7 @@
 # Crediq Credit Ops for Jira & Confluence (`crediq-forge`)
 
 > **Built on Atlassian Forge for Codegeist 2026** — *Apps for Specialized Industries (Finance)*
-> Bonus Categories: **Best App with Atlassian MCP** · **Best Agents (8 Reusable Actions)** · **Best Marketplace Published App**
+> Bonus Category: **Best App with Atlassian MCP** (`rovo:mcp` exposing 8 live tools + open-source [`SKILL.md`](./SKILL.md))
 
 **Crediq Credit Ops** connects **Jira**, **Confluence**, and **Atlassian MCP (`rovo:mcp`)** directly to the live **Crediq Core Lending Engine** (`https://crediq.id`), turning Jira into an audited, bi-directional Credit Operations & Double-Entry GL Governance cockpit.
 
