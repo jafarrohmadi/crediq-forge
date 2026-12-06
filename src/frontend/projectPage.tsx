@@ -180,7 +180,7 @@ const ProjectPage = () => {
         </SectionMessage>
       )}
 
-      <Inline space="space.300">
+      <Inline space="space.300" shouldWrap>
         <Box>
           <Text>Credit Accounts</Text>
           <Heading as="h3">{accounts.length}</Heading>
@@ -196,14 +196,16 @@ const ProjectPage = () => {
         <Box>
           <Text>General Ledger</Text>
           {rec ? (
-            <Inline space="space.100" alignBlock="center">
-              <Lozenge appearance={rec.balanced ? 'success' : 'removed'}>
-                {rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}
-              </Lozenge>
+            <Stack space="space.050">
+              <Box>
+                <Lozenge appearance={rec.balanced ? 'success' : 'removed'}>
+                  {rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}
+                </Lozenge>
+              </Box>
               <Text>
                 Σ DR {formatIDR(rec.totalDebits)} ({rec.entryCount} entries)
               </Text>
-            </Inline>
+            </Stack>
           ) : (
             <Text>—</Text>
           )}

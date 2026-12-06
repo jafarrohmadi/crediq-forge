@@ -87,6 +87,7 @@ resolver.define('getIssueContext', async ({ context }) => {
     };
   }
 
+  const availableAccounts = (accountsRes.data || []).slice(0, 30);
   let account = null;
   let schedules: unknown[] = [];
   if (linkedAccountId) {
@@ -94,7 +95,27 @@ resolver.define('getIssueContext', async ({ context }) => {
       getAccount(linkedAccountId),
       getSchedule(linkedAccountId),
     ]);
-    if (accRes.ok) account = accRes.data;
+    const listMatch = (accountsRes.data || []).find((a) => a.id === linkedAccountId);
+    if (accRes.ok && accRes.data) {
+      account = {
+        ...accRes.data,
+        repaymentStructure:
+          listMatch?.repaymentStructure || accRes.data.repaymentStructure,
+        interestType: listMatch?.interestType || accRes.data.interestType,
+        interestRatePercent:
+          accRes.data.interestRatePercent > 0
+            ? accRes.data.interestRatePercent
+            : listMatch?.interestRatePercent || 0,
+        principal:
+          accRes.data.principal > 0 ? accRes.data.principal : listMatch?.principal || 0,
+        borrowerName:
+          accRes.data.borrowerName && accRes.data.borrowerName !== 'Borrower'
+            ? accRes.data.borrowerName
+            : listMatch?.borrowerName || 'Borrower',
+      };
+    } else if (listMatch) {
+      account = listMatch;
+    }
     if (schRes.ok && schRes.data) schedules = schRes.data;
   }
 
@@ -103,7 +124,7 @@ resolver.define('getIssueContext', async ({ context }) => {
     linkedAccountId,
     account,
     schedules,
-    availableAccounts: (accountsRes.data || []).slice(0, 30),
+    availableAccounts,
   };
 });
 

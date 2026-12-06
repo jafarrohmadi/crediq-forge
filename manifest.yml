@@ -11,7 +11,7 @@ modules:
       resolver:
         function: crediq-resolver
       title: Crediq Loan Context
-      icon: https://crediq.id/favicon.svg
+      icon: resource:icons;crediq-icon.svg
 
   jira:projectPage:
     - key: crediq-portfolio-page
@@ -20,7 +20,7 @@ modules:
       resolver:
         function: crediq-resolver
       title: Crediq Portfolio & GL
-      icon: https://crediq.id/favicon.svg
+      icon: resource:icons;crediq-icon.svg
 
   jira:adminPage:
     - key: crediq-admin-page
@@ -158,6 +158,8 @@ modules:
       handler: index.actionRestructure
 
 resources:
+  - key: icons
+    path: icons
   - key: issue-panel-ui
     path: src/frontend/issuePanel.tsx
   - key: project-page-ui
