@@ -270,10 +270,38 @@ const ProjectPage = () => {
 
   const totalOutstanding = accounts.reduce((s, a) => s + (a.eodBalancePrincipal || 0), 0);
   const activeCount = accounts.filter((a) => a.state === 'ACTIVE').length;
-  const delinquentCount = accounts.filter(
-    (a) => a.daysPastDue > 0 || a.state === 'OVERDUE' || a.state === 'DEFAULT'
-  ).length;
+  const pendingCount = statusCounts.PENDING;
+  const frozenCount = statusCounts.FROZEN;
+  const delinquentCount = statusCounts.OVERDUE;
   const rec = data?.reconciliation;
+  const hasGlDrift = Boolean(rec && !rec.balanced);
+  const hasAttentionItems = hasGlDrift || delinquentCount > 0 || pendingCount > 0 || frozenCount > 0;
+
+  const attentionParts: string[] = [];
+  if (hasGlDrift) attentionParts.push(`GL drift detected (${rec?.drift})`);
+  if (delinquentCount > 0)
+    attentionParts.push(`${delinquentCount} overdue account${delinquentCount > 1 ? 's' : ''} past due`);
+  if (pendingCount > 0)
+    attentionParts.push(`${pendingCount} pending loan${pendingCount > 1 ? 's' : ''} awaiting disbursement`);
+  if (frozenCount > 0)
+    attentionParts.push(`${frozenCount} frozen account${frozenCount > 1 ? 's' : ''} awaiting review`);
+
+  const getRowAction = (state: string) => {
+    switch (state) {
+      case 'PENDING':
+        return { label: 'Review & Disburse', appearance: 'primary' as const };
+      case 'OVERDUE':
+      case 'DEFAULT':
+        return { label: 'Escalate Collection', appearance: 'warning' as const };
+      case 'FROZEN':
+        return { label: 'Review Freeze', appearance: 'default' as const };
+      case 'CLOSED':
+      case 'WRITTEN_OFF':
+        return { label: 'Audit Ticket', appearance: 'subtle' as const };
+      default:
+        return { label: 'Open Servicing Ticket', appearance: 'default' as const };
+    }
+  };
 
   const head = {
     cells: [
@@ -283,50 +311,53 @@ const ProjectPage = () => {
       { key: 'state', content: 'Status' },
       { key: 'outstanding', content: 'Outstanding' },
       { key: 'dpd', content: 'DPD' },
-      { key: 'action', content: 'Jira Ops' },
+      { key: 'action', content: 'Recommended Action' },
     ],
   };
 
-  const rows = filteredAccounts.map((a) => ({
-    key: a.id,
-    cells: [
-      { key: 'id', content: <Code>{a.id.slice(0, 14)}</Code> },
-      { key: 'borrower', content: <Strong>{a.borrowerName}</Strong> },
-      { key: 'structure', content: <Tag text={a.repaymentStructure.replace(/_/g, ' ')} /> },
-      {
-        key: 'state',
-        content: (
-          <Lozenge
-            appearance={
-              a.state === 'ACTIVE'
-                ? 'success'
-                : a.state === 'FROZEN'
-                ? 'moved'
-                : a.state === 'OVERDUE' || a.state === 'DEFAULT'
-                ? 'removed'
-                : 'default'
-            }
-          >
-            {a.state}
-          </Lozenge>
-        ),
-      },
-      { key: 'outstanding', content: formatIDR(a.eodBalancePrincipal) },
-      { key: 'dpd', content: `${a.daysPastDue}d` },
-      {
-        key: 'action',
-        content: (
-          <Button
-            appearance="default"
-            isDisabled={busyId === a.id}
-            onClick={() => void handleEscalate(a)}
-          >
-            {busyId === a.id ? 'Creating...' : 'Create Jira Ticket'}
-          </Button>
-        ),
-      },
-    ],
-  }));
+  const rows = filteredAccounts.map((a) => {
+    const rowAction = getRowAction(a.state);
+    return {
+      key: a.id,
+      cells: [
+        { key: 'id', content: <Code>{a.id.slice(0, 14)}</Code> },
+        { key: 'borrower', content: <Strong>{a.borrowerName}</Strong> },
+        { key: 'structure', content: <Tag text={a.repaymentStructure.replace(/_/g, ' ')} /> },
+        {
+          key: 'state',
+          content: (
+            <Lozenge
+              appearance={
+                a.state === 'ACTIVE'
+                  ? 'success'
+                  : a.state === 'FROZEN'
+                  ? 'moved'
+                  : a.state === 'OVERDUE' || a.state === 'DEFAULT'
+                  ? 'removed'
+                  : 'default'
+              }
+            >
+              {a.state}
+            </Lozenge>
+          ),
+        },
+        { key: 'outstanding', content: formatIDR(a.eodBalancePrincipal) },
+        { key: 'dpd', content: `${a.daysPastDue}d` },
+        {
+          key: 'action',
+          content: (
+            <Button
+              appearance={rowAction.appearance}
+              isDisabled={busyId === a.id}
+              onClick={() => void handleEscalate(a)}
+            >
+              {busyId === a.id ? 'Creating...' : rowAction.label}
+            </Button>
+          ),
+        },
+      ],
+    };
+  });
 
   const journalHead = {
     cells: [
@@ -495,6 +526,56 @@ const ProjectPage = () => {
                   </Box>
                 </Inline>
 
+                {/* Action Queue — What Needs Ops Attention Now */}
+                {hasAttentionItems ? (
+                  <SectionMessage
+                    appearance={hasGlDrift || delinquentCount > 0 ? 'warning' : 'information'}
+                    title="Action Queue — Items Needing Review"
+                  >
+                    <Stack space="space.150">
+                      <Text>{attentionParts.join(' · ')}.</Text>
+                      <ButtonGroup>
+                        {pendingCount > 0 && (
+                          <Button
+                            appearance="primary"
+                            onClick={() => setStatusFilter('PENDING')}
+                          >
+                            {`Review Pending (${pendingCount})`}
+                          </Button>
+                        )}
+                        {frozenCount > 0 && (
+                          <Button
+                            appearance="default"
+                            onClick={() => setStatusFilter('FROZEN')}
+                          >
+                            {`Review Frozen (${frozenCount})`}
+                          </Button>
+                        )}
+                        {delinquentCount > 0 && (
+                          <Button
+                            appearance="warning"
+                            onClick={() => setStatusFilter('OVERDUE')}
+                          >
+                            {`Review Overdue (${delinquentCount})`}
+                          </Button>
+                        )}
+                        {statusFilter !== 'ALL' && (
+                          <Button appearance="subtle" onClick={() => setStatusFilter('ALL')}>
+                            Show All Accounts
+                          </Button>
+                        )}
+                      </ButtonGroup>
+                    </Stack>
+                  </SectionMessage>
+                ) : (
+                  <SectionMessage appearance="success" title="All Accounts Current">
+                    <Text>
+                      No pending disbursements, frozen accounts, overdue balances, or GL drift
+                      require urgent action right now.
+                    </Text>
+                  </SectionMessage>
+                )}
+
                 {/* Liquidity Facilities Card with ProgressBar */}
                 {(data?.fundingSources || []).length > 0 && (
                   <Box xcss={sectionCardStyle}>
@@ -554,7 +635,8 @@ const ProjectPage = () => {
                       <Box>
                         <Textfield
                           id="account-search"
-                          placeholder="Search borrower or Account ID..."
+                          width="medium"
+                          placeholder="Search borrower or ID"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -663,7 +745,7 @@ const ProjectPage = () => {
                   </Stack>
                 </Box>
 
-                {simTableRows.length > 0 && (
+                {simTableRows.length > 0 ? (
                   <Box xcss={sectionCardStyle}>
                     <Stack space="space.250">
                       <Heading as="h4">Comparison Results (3 / 6 / 12 / 24 Months)</Heading>
@@ -676,6 +758,17 @@ const ProjectPage = () => {
                       <DynamicTable head={simHead} rows={simTableRows} />
                     </Stack>
                   </Box>
+                ) : (
+                  !simLoading &&
+                  !simError && (
+                    <SectionMessage appearance="information" title="Ready to Simulate">
+                      <Text>
+                        Enter the loan principal, annual rate, and interest method above, then click{' '}
+                        <Strong>Run Live Comparison</Strong> to preview monthly installments across
+                        3, 6, 12, and 24-month tenors.
+                      </Text>
+                    </SectionMessage>
+                  )
                 )}
               </Stack>
             </Box>

@@ -148,7 +148,7 @@ const IssuePanel = () => {
   const [origPrincipal, setOrigPrincipal] = useState('3000000');
   const [origTenor, setOrigTenor] = useState('3');
 
-  const [payAmount, setPayAmount] = useState('500000');
+  const [payAmount, setPayAmount] = useState('');
   const [restructureTenor, setRestructureTenor] = useState('6');
   const [restructureRate, setRestructureRate] = useState('18');
   const [confirmWriteOff, setConfirmWriteOff] = useState(false);
@@ -378,6 +378,44 @@ const IssuePanel = () => {
   const recoveryRatio =
     acc.principal > 0 ? Math.min(1, Math.max(0, acc.paidPrincipal / acc.principal)) : 0;
 
+  const nextInstallment = (data?.schedules || []).find((s) => s.state !== 'PAID');
+  const nextInstallmentTotal = nextInstallment
+    ? Math.round((nextInstallment.expectedPrincipal || 0) + (nextInstallment.expectedInterest || 0))
+    : 0;
+
+  const getNextStepGuidance = () => {
+    switch (acc.state) {
+      case 'PENDING':
+        return {
+          appearance: 'information' as const,
+          title: 'Next Step: Review & Disburse',
+          text: 'Verify borrower terms above, then click Disburse Loan to release funds, activate the account, and close this ticket.',
+        };
+      case 'FROZEN':
+        return {
+          appearance: 'warning' as const,
+          title: 'Account Frozen — Clearance Needed',
+          text: 'Repayments and servicing are paused. Click Unfreeze Account once risk or compliance review is approved.',
+        };
+      case 'OVERDUE':
+      case 'DEFAULT':
+        return {
+          appearance: 'error' as const,
+          title: `Past Due (${acc.daysPastDue} days) — Collection Action Required`,
+          text: 'Record a partial/full payment, restructure the loan terms, or execute a write-off below if uncollectible.',
+        };
+      case 'ACTIVE':
+        return {
+          appearance: 'information' as const,
+          title: 'Active Servicing',
+          text: 'Record incoming repayments, restructure terms, settle early, or freeze the account if risk flags appear.',
+        };
+      default:
+        return null;
+    }
+  };
+  const nextStep = getNextStepGuidance();
+
   const scheduleHead = {
     cells: [
       { key: 'num', content: '#' },
@@ -563,6 +601,12 @@ const IssuePanel = () => {
               </ButtonGroup>
             </Inline>
 
+            {nextStep && (
+              <SectionMessage appearance={nextStep.appearance} title={nextStep.title}>
+                <Text>{nextStep.text}</Text>
+              </SectionMessage>
+            )}
+
             {(acc.state === 'CLOSED' || acc.state === 'WRITTEN_OFF') && (
               <SectionMessage appearance="information">
                 <Text>
@@ -575,33 +619,59 @@ const IssuePanel = () => {
             {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
               <Stack space="space.200">
                 <Box xcss={subFormStyle}>
-                  <Inline space="space.200" alignBlock="end" shouldWrap>
-                    <Box>
-                      <Label labelFor="pay-amount">Record Payment (IDR)</Label>
-                      <Textfield
-                        id="pay-amount"
-                        value={payAmount}
-                        onChange={(e) => setPayAmount(e.target.value)}
-                      />
-                    </Box>
-                    <Button
-                      appearance="primary"
-                      isDisabled={busy || !Number(payAmount) || Number(payAmount) <= 0}
-                      onClick={() =>
-                        void runAction(
-                          'recordPayment',
-                          {
-                            accountId: acc.id,
-                            amount: Number(payAmount),
-                            reference: `JIRA-${data?.issueKey || 'OPS'}`,
-                          },
-                          'Payment allocated via waterfall & audit comment posted.'
-                        )
-                      }
-                    >
-                      {activeAction === 'recordPayment' ? 'Recording...' : 'Record Payment'}
-                    </Button>
-                  </Inline>
+                  <Stack space="space.150">
+                    <Inline space="space.200" alignBlock="end" shouldWrap>
+                      <Box>
+                        <Label labelFor="pay-amount">Record Payment (IDR)</Label>
+                        <Textfield
+                          id="pay-amount"
+                          placeholder="Enter amount in IDR"
+                          value={payAmount}
+                          onChange={(e) => setPayAmount(e.target.value)}
+                        />
+                      </Box>
+                      <Button
+                        appearance="primary"
+                        isDisabled={busy || !Number(payAmount) || Number(payAmount) <= 0}
+                        onClick={() =>
+                          void runAction(
+                            'recordPayment',
+                            {
+                              accountId: acc.id,
+                              amount: Number(payAmount),
+                              reference: `JIRA-${data?.issueKey || 'OPS'}`,
+                            },
+                            'Payment allocated via waterfall & audit comment posted.'
+                          )
+                        }
+                      >
+                        {activeAction === 'recordPayment' ? 'Recording...' : 'Record Payment'}
+                      </Button>
+                    </Inline>
+                    <Inline space="space.150" alignBlock="center" shouldWrap>
+                      <Text color="color.text.subtle">
+                        Remaining principal: <Strong>{formatIDR(acc.eodBalancePrincipal)}</Strong>
+                      </Text>
+                      {nextInstallmentTotal > 0 && (
+                        <Button
+                          appearance="subtle"
+                          isDisabled={busy}
+                          onClick={() => setPayAmount(String(nextInstallmentTotal))}
+                        >
+                          {`Fill Next Installment (${formatIDR(nextInstallmentTotal)})`}
+                        </Button>
+                      )}
+                      {acc.eodBalancePrincipal > 0 && (
+                        <Button
+                          appearance="subtle"
+                          isDisabled={busy}
+                          onClick={() => setPayAmount(String(Math.round(acc.eodBalancePrincipal)))}
+                        >
+                          Fill Full Balance
+                        </Button>
+                      )}
+                    </Inline>
+                  </Stack>
                 </Box>
 
                 <Box xcss={subFormStyle}>
