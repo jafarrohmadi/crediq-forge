@@ -49,7 +49,7 @@ const outerCardStyle = xcss({
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderRadius: 'radius.medium',
-  padding: 'space.250',
+  padding: 'space.300',
 });
 
 const tileStyle = xcss({
@@ -58,7 +58,7 @@ const tileStyle = xcss({
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderRadius: 'radius.small',
-  padding: 'space.150',
+  padding: 'space.200',
   flexGrow: 1,
 });
 

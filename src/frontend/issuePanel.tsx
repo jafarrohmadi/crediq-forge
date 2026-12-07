@@ -88,13 +88,18 @@ const stateAppearance = (state: string) => {
   }
 };
 
+const panelWrapStyle = xcss({
+  paddingBlock: 'space.150',
+  paddingInline: 'space.100',
+});
+
 const cardStyle = xcss({
   backgroundColor: 'elevation.surface.raised',
   borderColor: 'color.border',
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderRadius: 'radius.medium',
-  padding: 'space.200',
+  padding: 'space.250',
 });
 
 const headerStyle = xcss({
@@ -103,17 +108,26 @@ const headerStyle = xcss({
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderRadius: 'radius.medium',
-  padding: 'space.200',
+  padding: 'space.250',
 });
 
 const metricTileStyle = xcss({
+  backgroundColor: 'elevation.surface.raised',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.small',
+  padding: 'space.200',
+  flexGrow: 1,
+});
+
+const subFormStyle = xcss({
   backgroundColor: 'elevation.surface.sunken',
   borderColor: 'color.border',
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderRadius: 'radius.small',
-  padding: 'space.150',
-  flexGrow: 1,
+  padding: 'space.200',
 });
 
 const IssuePanel = () => {
@@ -367,254 +381,270 @@ const IssuePanel = () => {
   }));
 
   return (
-    <Stack space="space.200">
-      {feedback && (
-        <SectionMessage appearance={feedback.type}>
-          <Text>{feedback.text}</Text>
-        </SectionMessage>
-      )}
+    <Box xcss={panelWrapStyle}>
+      <Stack space="space.250">
+        {feedback && (
+          <SectionMessage appearance={feedback.type}>
+            <Text>{feedback.text}</Text>
+          </SectionMessage>
+        )}
 
-      {/* Account Header & Telemetry Card */}
-      <Box xcss={headerStyle}>
-        <Stack space="space.150">
-          <Inline spread="space-between" alignBlock="center" shouldWrap>
-            <Stack space="space.075">
-              <Inline space="space.100" alignBlock="center">
-                <Heading as="h4">{acc.borrowerName}</Heading>
-                <Lozenge appearance={stateAppearance(acc.state)} isBold>
-                  {acc.state}
-                </Lozenge>
-              </Inline>
-              <Inline space="space.100" alignBlock="center" shouldWrap>
-                <Code>{acc.id}</Code>
-                <TagGroup>
-                  <Tag text={acc.repaymentStructure.replace(/_/g, ' ')} />
-                  <Tag text={`${acc.interestRatePercent}% p.a.`} />
-                  {acc.ojkCapEnabled && <Tag text="OJK 100% Cap" color="greenLight" />}
-                </TagGroup>
-              </Inline>
-            </Stack>
-            <ButtonGroup>
-              <Button appearance="subtle" isDisabled={busy} onClick={() => void load()}>
-                Refresh Live
-              </Button>
-              <Button
-                appearance="subtle"
-                isDisabled={busy}
-                onClick={() => void runAction('unlinkAccount', {}, 'Unlinked account.')}
-              >
-                Change
-              </Button>
-            </ButtonGroup>
-          </Inline>
-
-          <Inline space="space.100" shouldWrap>
-            <Box xcss={metricTileStyle}>
-              <Text color="color.text.subtlest">PRINCIPAL</Text>
-              <Heading as="h4">{formatIDR(acc.principal)}</Heading>
-            </Box>
-            <Box xcss={metricTileStyle}>
-              <Text color="color.text.subtlest">OUTSTANDING</Text>
-              <Heading as="h4">{formatIDR(acc.eodBalancePrincipal)}</Heading>
-            </Box>
-            <Box xcss={metricTileStyle}>
-              <Text color="color.text.subtlest">PAID PRINCIPAL</Text>
-              <Heading as="h4">{formatIDR(acc.paidPrincipal)}</Heading>
-            </Box>
-            <Box xcss={metricTileStyle}>
-              <Text color="color.text.subtlest">DAYS PAST DUE</Text>
-              <Box>
-                <Badge appearance={acc.daysPastDue > 0 ? 'important' : 'default'}>
-                  {acc.daysPastDue}
-                </Badge>
-              </Box>
-            </Box>
-          </Inline>
-
-          <Stack space="space.050">
-            <Inline spread="space-between">
-              <Text color="color.text.subtle">Principal Recovery</Text>
-              <Text color="color.text.subtle">{Math.round(recoveryRatio * 100)}%</Text>
+        {/* Account Header & Telemetry Card */}
+        <Box xcss={headerStyle}>
+          <Stack space="space.200">
+            <Inline spread="space-between" alignBlock="center" space="space.150" shouldWrap>
+              <Stack space="space.100">
+                <Inline space="space.150" alignBlock="center">
+                  <Heading as="h4">{acc.borrowerName}</Heading>
+                  <Lozenge appearance={stateAppearance(acc.state)} isBold>
+                    {acc.state}
+                  </Lozenge>
+                </Inline>
+                <Inline space="space.150" alignBlock="center" shouldWrap>
+                  <Code>{acc.id}</Code>
+                  <TagGroup>
+                    <Tag text={acc.repaymentStructure.replace(/_/g, ' ')} />
+                    <Tag text={`${acc.interestRatePercent}% p.a.`} />
+                    {acc.ojkCapEnabled && <Tag text="OJK 100% Cap" color="greenLight" />}
+                  </TagGroup>
+                </Inline>
+              </Stack>
+              <ButtonGroup>
+                <Button appearance="subtle" isDisabled={busy} onClick={() => void load()}>
+                  Refresh Live
+                </Button>
+                <Button
+                  appearance="subtle"
+                  isDisabled={busy}
+                  onClick={() => void runAction('unlinkAccount', {}, 'Unlinked account.')}
+                >
+                  Change
+                </Button>
+              </ButtonGroup>
             </Inline>
-            <ProgressBar value={recoveryRatio} appearance="success" />
-          </Stack>
-        </Stack>
-      </Box>
 
-      {/* Bi-Directional Servicing Actions Card */}
-      <Box xcss={cardStyle}>
-        <Stack space="space.150">
-          <Inline spread="space-between" alignBlock="center" shouldWrap>
-            <Heading as="h5">Core Ledger Actions (Auto-Syncs Jira Status & JQL Labels)</Heading>
-            <ButtonGroup>
-              {acc.state === 'PENDING' && (
-                <Button
-                  appearance="primary"
-                  isDisabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      'disburseAccount',
-                      { accountId: acc.id },
-                      'Loan disbursed, Jira transitioned to Done & audit comment posted.'
-                    )
-                  }
-                >
-                  Disburse Loan
-                </Button>
-              )}
-              {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
-                <Button
-                  appearance="warning"
-                  isDisabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      'toggleFreeze',
-                      { accountId: acc.id, action: 'freeze' },
-                      'Account frozen, label crediq-frozen synced & Jira moved to In Progress.'
-                    )
-                  }
-                >
-                  Freeze Account
-                </Button>
-              )}
-              {acc.state === 'FROZEN' && (
-                <Button
-                  appearance="primary"
-                  isDisabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      'toggleFreeze',
-                      { accountId: acc.id, action: 'unfreeze' },
-                      'Account unfrozen, label crediq-active synced & Jira transitioned to Done.'
-                    )
-                  }
-                >
-                  Unfreeze Account
-                </Button>
-              )}
-              {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') &&
-                acc.repaymentStructure !== 'STATEMENT_BASED' &&
-                acc.eodBalancePrincipal > 0 && (
+            <Inline space="space.150" shouldWrap>
+              <Box xcss={metricTileStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">PRINCIPAL</Text>
+                  <Heading as="h4">{formatIDR(acc.principal)}</Heading>
+                </Stack>
+              </Box>
+              <Box xcss={metricTileStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">OUTSTANDING</Text>
+                  <Heading as="h4">{formatIDR(acc.eodBalancePrincipal)}</Heading>
+                </Stack>
+              </Box>
+              <Box xcss={metricTileStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">PAID PRINCIPAL</Text>
+                  <Heading as="h4">{formatIDR(acc.paidPrincipal)}</Heading>
+                </Stack>
+              </Box>
+              <Box xcss={metricTileStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">DAYS PAST DUE</Text>
+                  <Box>
+                    <Badge appearance={acc.daysPastDue > 0 ? 'important' : 'default'}>
+                      {acc.daysPastDue}
+                    </Badge>
+                  </Box>
+                </Stack>
+              </Box>
+            </Inline>
+
+            <Stack space="space.075">
+              <Inline spread="space-between">
+                <Text color="color.text.subtle">Principal Recovery</Text>
+                <Text color="color.text.subtle">{Math.round(recoveryRatio * 100)}%</Text>
+              </Inline>
+              <ProgressBar value={recoveryRatio} appearance="success" />
+            </Stack>
+          </Stack>
+        </Box>
+
+        {/* Bi-Directional Servicing Actions Card */}
+        <Box xcss={cardStyle}>
+          <Stack space="space.200">
+            <Inline spread="space-between" alignBlock="center" space="space.150" shouldWrap>
+              <Heading as="h5">Core Ledger Actions (Auto-Syncs Jira Status & JQL Labels)</Heading>
+              <ButtonGroup>
+                {acc.state === 'PENDING' && (
                   <Button
+                    appearance="primary"
                     isDisabled={busy}
                     onClick={() =>
                       void runAction(
-                        'earlySettleAccount',
-                        { accountId: acc.id, amount: acc.eodBalancePrincipal },
-                        'Early settlement completed, Jira transitioned to Done & audit comment posted.'
+                        'disburseAccount',
+                        { accountId: acc.id },
+                        'Loan disbursed, Jira transitioned to Done & audit comment posted.'
                       )
                     }
                   >
-                    Early Settle
+                    Disburse Loan
                   </Button>
                 )}
-            </ButtonGroup>
-          </Inline>
+                {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
+                  <Button
+                    appearance="warning"
+                    isDisabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        'toggleFreeze',
+                        { accountId: acc.id, action: 'freeze' },
+                        'Account frozen, label crediq-frozen synced & Jira moved to In Progress.'
+                      )
+                    }
+                  >
+                    Freeze Account
+                  </Button>
+                )}
+                {acc.state === 'FROZEN' && (
+                  <Button
+                    appearance="primary"
+                    isDisabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        'toggleFreeze',
+                        { accountId: acc.id, action: 'unfreeze' },
+                        'Account unfrozen, label crediq-active synced & Jira transitioned to Done.'
+                      )
+                    }
+                  >
+                    Unfreeze Account
+                  </Button>
+                )}
+                {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') &&
+                  acc.repaymentStructure !== 'STATEMENT_BASED' &&
+                  acc.eodBalancePrincipal > 0 && (
+                    <Button
+                      isDisabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          'earlySettleAccount',
+                          { accountId: acc.id, amount: acc.eodBalancePrincipal },
+                          'Early settlement completed, Jira transitioned to Done & audit comment posted.'
+                        )
+                      }
+                    >
+                      Early Settle
+                    </Button>
+                  )}
+              </ButtonGroup>
+            </Inline>
 
-          {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
-            <Stack space="space.150">
-              <Inline space="space.150" alignBlock="end" shouldWrap>
-                <Box>
-                  <Label labelFor="pay-amount">Quick Payment (IDR)</Label>
-                  <Textfield
-                    id="pay-amount"
-                    value={payAmount}
-                    onChange={(e) => setPayAmount(e.target.value)}
-                  />
+            {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
+              <Stack space="space.200">
+                <Box xcss={subFormStyle}>
+                  <Inline space="space.200" alignBlock="end" shouldWrap>
+                    <Box>
+                      <Label labelFor="pay-amount">Quick Payment (IDR)</Label>
+                      <Textfield
+                        id="pay-amount"
+                        value={payAmount}
+                        onChange={(e) => setPayAmount(e.target.value)}
+                      />
+                    </Box>
+                    <Button
+                      appearance="primary"
+                      isDisabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          'recordPayment',
+                          {
+                            accountId: acc.id,
+                            amount: Number(payAmount),
+                            reference: `JIRA-${data?.issueKey || 'OPS'}`,
+                          },
+                          'Payment allocated via waterfall & audit comment posted.'
+                        )
+                      }
+                    >
+                      Record Payment
+                    </Button>
+                  </Inline>
                 </Box>
-                <Button
-                  appearance="primary"
-                  isDisabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      'recordPayment',
-                      {
-                        accountId: acc.id,
-                        amount: Number(payAmount),
-                        reference: `JIRA-${data?.issueKey || 'OPS'}`,
-                      },
-                      'Payment allocated via waterfall & audit comment posted.'
-                    )
-                  }
-                >
-                  Record Payment
-                </Button>
-              </Inline>
 
-              <Inline space="space.150" alignBlock="end" shouldWrap>
-                <Box>
-                  <Label labelFor="res-tenor">Restructure Tenor (mo)</Label>
-                  <Textfield
-                    id="res-tenor"
-                    value={restructureTenor}
-                    onChange={(e) => setRestructureTenor(e.target.value)}
-                  />
+                <Box xcss={subFormStyle}>
+                  <Inline space="space.200" alignBlock="end" shouldWrap>
+                    <Box>
+                      <Label labelFor="res-tenor">Restructure Tenor (mo)</Label>
+                      <Textfield
+                        id="res-tenor"
+                        value={restructureTenor}
+                        onChange={(e) => setRestructureTenor(e.target.value)}
+                      />
+                    </Box>
+                    <Box>
+                      <Label labelFor="res-rate">New Rate (% p.a.)</Label>
+                      <Textfield
+                        id="res-rate"
+                        value={restructureRate}
+                        onChange={(e) => setRestructureRate(e.target.value)}
+                      />
+                    </Box>
+                    <Button
+                      isDisabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          'restructureAccount',
+                          {
+                            accountId: acc.id,
+                            newTenorMonths: Number(restructureTenor),
+                            newAnnualRatePercent: Number(restructureRate),
+                          },
+                          'Loan restructured, Jira transitioned to Done & audit comment posted.'
+                        )
+                      }
+                    >
+                      Restructure
+                    </Button>
+                  </Inline>
                 </Box>
-                <Box>
-                  <Label labelFor="res-rate">New Rate (% p.a.)</Label>
-                  <Textfield
-                    id="res-rate"
-                    value={restructureRate}
-                    onChange={(e) => setRestructureRate(e.target.value)}
-                  />
-                </Box>
-                <Button
-                  isDisabled={busy}
-                  onClick={() =>
-                    void runAction(
-                      'restructureAccount',
-                      {
-                        accountId: acc.id,
-                        newTenorMonths: Number(restructureTenor),
-                        newAnnualRatePercent: Number(restructureRate),
-                      },
-                      'Loan restructured, Jira transitioned to Done & audit comment posted.'
-                    )
-                  }
-                >
-                  Restructure
-                </Button>
-              </Inline>
-            </Stack>
-          )}
+              </Stack>
+            )}
 
-          {(acc.state === 'OVERDUE' || acc.state === 'DEFAULT') && acc.eodBalancePrincipal > 0 && (
-            <Stack space="space.100">
-              <Checkbox
-                label="Confirm irreversible balance-sheet write-off"
-                isChecked={confirmWriteOff}
-                onChange={(e) => setConfirmWriteOff(Boolean(e.target.checked))}
-              />
-              <Box>
-                <Button
-                  appearance="danger"
-                  isDisabled={!confirmWriteOff || busy}
-                  onClick={() =>
-                    void runAction(
-                      'writeOffAccount',
-                      { accountId: acc.id, amount: acc.eodBalancePrincipal },
-                      'Account written off, label crediq-written-off synced & Jira closed.'
-                    )
-                  }
-                >
-                  Execute Write-Off ({formatIDR(acc.eodBalancePrincipal)})
-                </Button>
+            {(acc.state === 'OVERDUE' || acc.state === 'DEFAULT') && acc.eodBalancePrincipal > 0 && (
+              <Box xcss={subFormStyle}>
+                <Stack space="space.150">
+                  <Checkbox
+                    label="Confirm irreversible balance-sheet write-off"
+                    isChecked={confirmWriteOff}
+                    onChange={(e) => setConfirmWriteOff(Boolean(e.target.checked))}
+                  />
+                  <Box>
+                    <Button
+                      appearance="danger"
+                      isDisabled={!confirmWriteOff || busy}
+                      onClick={() =>
+                        void runAction(
+                          'writeOffAccount',
+                          { accountId: acc.id, amount: acc.eodBalancePrincipal },
+                          'Account written off, label crediq-written-off synced & Jira closed.'
+                        )
+                      }
+                    >
+                      Execute Write-Off ({formatIDR(acc.eodBalancePrincipal)})
+                    </Button>
+                  </Box>
+                </Stack>
               </Box>
-            </Stack>
-          )}
-        </Stack>
-      </Box>
-
-      {/* Repayment Schedule Card */}
-      {scheduleRows.length > 0 && (
-        <Box xcss={cardStyle}>
-          <Stack space="space.100">
-            <Heading as="h5">Repayment Schedule ({data?.schedules.length} installments)</Heading>
-            <DynamicTable head={scheduleHead} rows={scheduleRows} />
+            )}
           </Stack>
         </Box>
-      )}
-    </Stack>
+
+        {/* Repayment Schedule Card */}
+        {scheduleRows.length > 0 && (
+          <Box xcss={cardStyle}>
+            <Stack space="space.150">
+              <Heading as="h5">Repayment Schedule ({data?.schedules.length} installments)</Heading>
+              <DynamicTable head={scheduleHead} rows={scheduleRows} />
+            </Stack>
+          </Box>
+        )}
+      </Stack>
+    </Box>
   );
 };
 
