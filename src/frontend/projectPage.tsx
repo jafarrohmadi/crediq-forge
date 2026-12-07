@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
+  BarChart,
   Box,
   Button,
   ButtonGroup,
+  Code,
   DynamicTable,
+  EmptyState,
   Heading,
   Inline,
   Label,
   Lozenge,
+  ProgressBar,
   SectionMessage,
   Select,
   Spinner,
@@ -17,8 +21,11 @@ import ForgeReconciler, {
   TabList,
   TabPanel,
   Tabs,
+  Tag,
+  TagGroup,
   Text,
   Textfield,
+  xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -79,6 +86,34 @@ const INTEREST_OPTIONS = [
   { label: 'Flat Rate', value: 'FLAT' },
 ];
 
+const headerCardStyle = xcss({
+  backgroundColor: 'elevation.surface.sunken',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.medium',
+  padding: 'space.250',
+});
+
+const sectionCardStyle = xcss({
+  backgroundColor: 'elevation.surface.raised',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.medium',
+  padding: 'space.200',
+});
+
+const kpiCardStyle = xcss({
+  backgroundColor: 'elevation.surface.raised',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.medium',
+  padding: 'space.200',
+  flexGrow: 1,
+});
+
 const ProjectPage = () => {
   const [data, setData] = useState<PortfolioData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +121,6 @@ const ProjectPage = () => {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('ALL');
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Loan Simulator State
   const [simPrincipal, setSimPrincipal] = useState('15000000');
   const [simRate, setSimRate] = useState('24');
   const [simType, setSimType] = useState('DECLINING_BALANCE');
@@ -154,18 +188,31 @@ const ProjectPage = () => {
 
   if (loading && !data) {
     return (
-      <Inline space="space.100" alignBlock="center">
-        <Spinner />
-        <Text>Syncing live portfolio & General Ledger from Crediq Core...</Text>
-      </Inline>
+      <Box xcss={sectionCardStyle}>
+        <Inline space="space.150" alignBlock="center">
+          <Spinner size="medium" />
+          <Stack space="space.050">
+            <Heading as="h4">Connecting to Crediq Core</Heading>
+            <Text color="color.text.subtle">
+              Syncing live credit accounts, double-entry General Ledger, and liquidity facilities...
+            </Text>
+          </Stack>
+        </Inline>
+      </Box>
     );
   }
 
   if (data?.error) {
     return (
-      <SectionMessage appearance="warning" title="Crediq Core Connection Required">
-        <Text>{data.error}</Text>
-      </SectionMessage>
+      <EmptyState
+        header="Crediq Core Connection Required"
+        description={data.error}
+        primaryAction={
+          <Button appearance="primary" onClick={() => void load()}>
+            Retry Connection
+          </Button>
+        }
+      />
     );
   }
 
@@ -180,6 +227,7 @@ const ProjectPage = () => {
         );
 
   const totalOutstanding = accounts.reduce((s, a) => s + (a.eodBalancePrincipal || 0), 0);
+  const activeCount = accounts.filter((a) => a.state === 'ACTIVE').length;
   const delinquentCount = accounts.filter(
     (a) => a.daysPastDue > 0 || a.state === 'OVERDUE' || a.state === 'DEFAULT'
   ).length;
@@ -187,7 +235,7 @@ const ProjectPage = () => {
 
   const head = {
     cells: [
-      { key: 'id', content: 'Account ID' },
+      { key: 'id', content: 'Account ULID' },
       { key: 'borrower', content: 'Borrower' },
       { key: 'structure', content: 'Structure' },
       { key: 'state', content: 'Status' },
@@ -200,9 +248,9 @@ const ProjectPage = () => {
   const rows = filteredAccounts.slice(0, 20).map((a) => ({
     key: a.id,
     cells: [
-      { key: 'id', content: a.id.slice(0, 14) },
-      { key: 'borrower', content: a.borrowerName },
-      { key: 'structure', content: a.repaymentStructure },
+      { key: 'id', content: <Code>{a.id.slice(0, 14)}</Code> },
+      { key: 'borrower', content: <Strong>{a.borrowerName}</Strong> },
+      { key: 'structure', content: <Tag text={a.repaymentStructure.replace(/_/g, ' ')} /> },
       {
         key: 'state',
         content: (
@@ -222,12 +270,12 @@ const ProjectPage = () => {
         ),
       },
       { key: 'outstanding', content: formatIDR(a.eodBalancePrincipal) },
-      { key: 'dpd', content: String(a.daysPastDue) },
+      { key: 'dpd', content: `${a.daysPastDue}d` },
       {
         key: 'action',
         content: (
           <Button
-            appearance="subtle"
+            appearance="default"
             isDisabled={busyId === a.id}
             onClick={() => void handleEscalate(a)}
           >
@@ -243,9 +291,9 @@ const ProjectPage = () => {
       { key: 'date', content: 'Date' },
       { key: 'acc', content: 'Account' },
       { key: 'desc', content: 'Event / Description' },
-      { key: 'dr', content: 'Debits' },
-      { key: 'cr', content: 'Credits' },
-      { key: 'bal', content: 'Check' },
+      { key: 'dr', content: 'Debit Lines' },
+      { key: 'cr', content: 'Credit Lines' },
+      { key: 'bal', content: 'Integrity' },
     ],
   };
 
@@ -253,8 +301,8 @@ const ProjectPage = () => {
     key: j.id,
     cells: [
       { key: 'date', content: j.entryDate },
-      { key: 'acc', content: j.accountId ? j.accountId.slice(0, 12) : '—' },
-      { key: 'desc', content: j.description.slice(0, 48) },
+      { key: 'acc', content: j.accountId ? <Code>{j.accountId.slice(0, 12)}</Code> : '—' },
+      { key: 'desc', content: j.description.slice(0, 44) },
       {
         key: 'dr',
         content: j.lines
@@ -273,7 +321,7 @@ const ProjectPage = () => {
         key: 'bal',
         content: (
           <Lozenge appearance={j.balanced ? 'success' : 'removed'}>
-            {j.balanced ? 'BALANCED' : 'UNBALANCED'}
+            {j.balanced ? 'BALANCED' : 'DRIFT'}
           </Lozenge>
         ),
       },
@@ -295,28 +343,46 @@ const ProjectPage = () => {
     return {
       key: `tenor-${months}`,
       cells: [
-        { key: 'tenor', content: `${months} months` },
+        { key: 'tenor', content: <Strong>{`${months} months`}</Strong> },
         { key: 'monthly', content: formatIDR(monthly) },
         { key: 'interest', content: formatIDR(r.total_interest) },
-        { key: 'total', content: formatIDR(r.total_payment) },
+        { key: 'total', content: <Strong>{formatIDR(r.total_payment)}</Strong> },
       ],
     };
   });
 
+  const simChartData = simRows.map((r, idx) => {
+    const months = r.tenor_months ?? r.tenor ?? idx + 1;
+    return [
+      `${months}m`,
+      Math.round(Number(r.total_payment || 0) / 1_000_000 * 100) / 100,
+    ];
+  });
+
   return (
     <Stack space="space.250">
-      <Inline spread="space-between" alignBlock="center">
-        <Stack space="space.050">
-          <Heading as="h2">Crediq Portfolio & Double-Entry GL</Heading>
-          <Text>
-            Live credit accounts, liquidity headroom, real-time trial balance, and deterministic
-            tenor simulation from Crediq Core.
-          </Text>
-        </Stack>
-        <Button appearance="primary" onClick={() => void load()}>
-          Sync Live Core
-        </Button>
-      </Inline>
+      {/* Header Banner Card */}
+      <Box xcss={headerCardStyle}>
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Stack space="space.075">
+            <Inline space="space.100" alignBlock="center">
+              <Heading as="h2">Crediq Portfolio & Double-Entry GL</Heading>
+              {rec && (
+                <Lozenge appearance={rec.balanced ? 'success' : 'removed'} isBold>
+                  {rec.balanced ? 'GL BALANCED · 0.0000 DRIFT' : `GL DRIFT ${rec.drift}`}
+                </Lozenge>
+              )}
+            </Inline>
+            <Text color="color.text.subtle">
+              Real-time credit accounts, liquidity headroom, double-entry journals, and deterministic
+              tenor simulation synced from Crediq Core.
+            </Text>
+          </Stack>
+          <Button appearance="primary" onClick={() => void load()}>
+            Sync Live Core
+          </Button>
+        </Inline>
+      </Box>
 
       <Tabs id="crediq-project-tabs">
         <TabList>
@@ -328,147 +394,211 @@ const ProjectPage = () => {
         <TabPanel>
           <Stack space="space.200">
             {notice && (
-              <SectionMessage appearance="information">
+              <SectionMessage appearance="success" title="Jira Ticket Escalated">
                 <Text>{notice}</Text>
               </SectionMessage>
             )}
 
-            <Inline space="space.300" shouldWrap>
-              <Box>
-                <Text>Credit Accounts</Text>
-                <Heading as="h3">{accounts.length}</Heading>
+            {/* 4-Card KPI Strip */}
+            <Inline space="space.150" shouldWrap>
+              <Box xcss={kpiCardStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">CREDIT ACCOUNTS</Text>
+                  <Heading as="h2">{accounts.length}</Heading>
+                  <Text color="color.text.subtle">{activeCount} active servicing</Text>
+                </Stack>
               </Box>
-              <Box>
-                <Text>Total Outstanding</Text>
-                <Heading as="h3">{formatIDR(totalOutstanding)}</Heading>
+
+              <Box xcss={kpiCardStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">NET OUTSTANDING</Text>
+                  <Heading as="h2">{formatIDR(totalOutstanding)}</Heading>
+                  <Text color="color.text.subtle">Live EOD principal balance</Text>
+                </Stack>
               </Box>
-              <Box>
-                <Text>Delinquent (DPD &gt; 0)</Text>
-                <Heading as="h3">{delinquentCount}</Heading>
+
+              <Box xcss={kpiCardStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">DELINQUENCY (DPD &gt; 0)</Text>
+                  <Heading as="h2">{delinquentCount}</Heading>
+                  <Text color="color.text.subtle">
+                    {delinquentCount === 0 ? 'Portfolio 100% current' : 'Requires risk review'}
+                  </Text>
+                </Stack>
               </Box>
-              <Box>
-                <Text>General Ledger</Text>
-                {rec ? (
-                  <Stack space="space.050">
-                    <Box>
-                      <Lozenge appearance={rec.balanced ? 'success' : 'removed'}>
-                        {rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}
-                      </Lozenge>
-                    </Box>
-                    <Text>
-                      Σ DR {formatIDR(rec.totalDebits)} ({rec.entryCount} entries)
-                    </Text>
-                  </Stack>
-                ) : (
-                  <Text>—</Text>
-                )}
+
+              <Box xcss={kpiCardStyle}>
+                <Stack space="space.050">
+                  <Text color="color.text.subtlest">DOUBLE-ENTRY GL</Text>
+                  <Inline space="space.100" alignBlock="center">
+                    <Lozenge appearance={rec?.balanced ? 'success' : 'removed'} isBold>
+                      {rec?.balanced ? 'BALANCED' : 'CHECK GL'}
+                    </Lozenge>
+                    <Text color="color.text.subtle">{rec ? `${rec.entryCount} entries` : '—'}</Text>
+                  </Inline>
+                  <Text color="color.text.subtle">
+                    {rec ? `Σ DR ${formatIDR(rec.totalDebits)}` : '—'}
+                  </Text>
+                </Stack>
               </Box>
             </Inline>
 
+            {/* Liquidity Facilities Card with ProgressBar */}
             {(data?.fundingSources || []).length > 0 && (
-              <Stack space="space.100">
-                <Heading as="h4">Liquidity Facilities</Heading>
-                {(data?.fundingSources || []).map((f) => (
-                  <Text key={f.id}>
-                    <Strong>{f.name}</Strong> ({f.type}) — Limit: {formatIDR(f.totalFacilityLimit)} ·
-                    Utilized: {formatIDR(f.utilizedFacility)}
-                  </Text>
-                ))}
-              </Stack>
+              <Box xcss={sectionCardStyle}>
+                <Stack space="space.150">
+                  <Heading as="h4">Liquidity Facilities & Utilization</Heading>
+                  {(data?.fundingSources || []).map((f) => {
+                    const ratio =
+                      f.totalFacilityLimit > 0
+                        ? Math.min(1, Math.max(0, f.utilizedFacility / f.totalFacilityLimit))
+                        : 0;
+                    const pct = (ratio * 100).toFixed(2);
+                    return (
+                      <Stack key={f.id} space="space.075">
+                        <Inline spread="space-between" alignBlock="center" shouldWrap>
+                          <Inline space="space.100" alignBlock="center">
+                            <Strong>{f.name}</Strong>
+                            <Tag text={f.type} />
+                          </Inline>
+                          <Text color="color.text.subtle">
+                            Utilized <Strong>{formatIDR(f.utilizedFacility)}</Strong> of{' '}
+                            {formatIDR(f.totalFacilityLimit)} ({pct}%)
+                          </Text>
+                        </Inline>
+                        <ProgressBar value={ratio} appearance="success" />
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              </Box>
             )}
 
-            <Stack space="space.100">
-              <Inline spread="space-between" alignBlock="center">
-                <Heading as="h4">Live Credit Accounts ({filteredAccounts.length})</Heading>
-                <ButtonGroup>
-                  {STATUS_FILTERS.map((st) => (
-                    <Button
-                      key={st}
-                      appearance={statusFilter === st ? 'primary' : 'subtle'}
-                      onClick={() => setStatusFilter(st)}
-                    >
-                      {st}
-                    </Button>
-                  ))}
-                </ButtonGroup>
-              </Inline>
-              <DynamicTable
-                head={head}
-                rows={rows}
-                emptyView={<Text>No credit accounts match the selected filter.</Text>}
-              />
-            </Stack>
+            {/* Live Credit Accounts Card */}
+            <Box xcss={sectionCardStyle}>
+              <Stack space="space.150">
+                <Inline spread="space-between" alignBlock="center" shouldWrap>
+                  <Stack space="space.050">
+                    <Heading as="h4">Live Credit Accounts ({filteredAccounts.length})</Heading>
+                    <Text color="color.text.subtle">
+                      Escalate any account into a linked Jira ticket with automatic JQL status labels.
+                    </Text>
+                  </Stack>
+                  <ButtonGroup>
+                    {STATUS_FILTERS.map((st) => (
+                      <Button
+                        key={st}
+                        appearance={statusFilter === st ? 'primary' : 'subtle'}
+                        onClick={() => setStatusFilter(st)}
+                      >
+                        {st}
+                      </Button>
+                    ))}
+                  </ButtonGroup>
+                </Inline>
+                <DynamicTable
+                  head={head}
+                  rows={rows}
+                  emptyView={<Text>No credit accounts match the selected filter.</Text>}
+                />
+              </Stack>
+            </Box>
           </Stack>
         </TabPanel>
 
         <TabPanel>
           <Stack space="space.200">
             {rec && (
-              <SectionMessage appearance={rec.balanced ? 'success' : 'error'}>
+              <SectionMessage appearance={rec.balanced ? 'success' : 'error'} title="Trial Balance Verification">
                 <Text>
-                  Double-Entry Trial Balance: <Strong>{rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}</Strong>{' '}
-                  · Σ Debits {formatIDR(rec.totalDebits)} === Σ Credits {formatIDR(rec.totalCredits)}{' '}
-                  (Drift: {rec.drift} across {rec.entryCount} entries)
+                  <Strong>{rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}</Strong> · Σ Debits{' '}
+                  {formatIDR(rec.totalDebits)} === Σ Credits {formatIDR(rec.totalCredits)} · Drift:{' '}
+                  <Code>{rec.drift}</Code> across {rec.entryCount} entries
                 </Text>
               </SectionMessage>
             )}
-            <DynamicTable
-              head={journalHead}
-              rows={journalRows}
-              emptyView={<Text>No journal entries found.</Text>}
-            />
+            <Box xcss={sectionCardStyle}>
+              <Stack space="space.150">
+                <Heading as="h4">Recent Double-Entry Journal Entries</Heading>
+                <DynamicTable
+                  head={journalHead}
+                  rows={journalRows}
+                  emptyView={<Text>No journal entries found.</Text>}
+                />
+              </Stack>
+            </Box>
           </Stack>
         </TabPanel>
 
         <TabPanel>
           <Stack space="space.200">
-            <Text>
-              Run a live deterministic amortization comparison against{' '}
-              <Strong>POST /public/v1/compare-tenors</Strong> on Crediq Core.
-            </Text>
+            <Box xcss={sectionCardStyle}>
+              <Stack space="space.150">
+                <Stack space="space.050">
+                  <Heading as="h4">Deterministic Loan Tenor Simulator</Heading>
+                  <Text color="color.text.subtle">
+                    Run live stateless amortization comparisons against{' '}
+                    <Code>POST /public/v1/compare-tenors</Code> on Crediq Core.
+                  </Text>
+                </Stack>
 
-            <Inline space="space.150" alignBlock="end" shouldWrap>
-              <Box>
-                <Label labelFor="sim-principal">Principal (IDR)</Label>
-                <Textfield
-                  id="sim-principal"
-                  value={simPrincipal}
-                  onChange={(e) => setSimPrincipal(e.target.value)}
-                />
-              </Box>
-              <Box>
-                <Label labelFor="sim-rate">Annual Interest Rate (%)</Label>
-                <Textfield
-                  id="sim-rate"
-                  value={simRate}
-                  onChange={(e) => setSimRate(e.target.value)}
-                />
-              </Box>
-              <Box>
-                <Label labelFor="sim-type">Interest Method</Label>
-                <Select
-                  inputId="sim-type"
-                  options={INTEREST_OPTIONS}
-                  value={INTEREST_OPTIONS.find((o) => o.value === simType) || INTEREST_OPTIONS[0]}
-                  onChange={(opt) => setSimType(opt ? String(opt.value) : 'DECLINING_BALANCE')}
-                />
-              </Box>
-              <Button
-                appearance="primary"
-                isDisabled={simLoading}
-                onClick={() => void handleRunSimulation()}
-              >
-                {simLoading ? 'Simulating...' : 'Run Live Comparison'}
-              </Button>
-            </Inline>
+                <Inline space="space.150" alignBlock="end" shouldWrap>
+                  <Box>
+                    <Label labelFor="sim-principal">Principal (IDR)</Label>
+                    <Textfield
+                      id="sim-principal"
+                      value={simPrincipal}
+                      onChange={(e) => setSimPrincipal(e.target.value)}
+                    />
+                  </Box>
+                  <Box>
+                    <Label labelFor="sim-rate">Annual Interest Rate (%)</Label>
+                    <Textfield
+                      id="sim-rate"
+                      value={simRate}
+                      onChange={(e) => setSimRate(e.target.value)}
+                    />
+                  </Box>
+                  <Box>
+                    <Label labelFor="sim-type">Interest Method</Label>
+                    <Select
+                      inputId="sim-type"
+                      options={INTEREST_OPTIONS}
+                      value={INTEREST_OPTIONS.find((o) => o.value === simType) || INTEREST_OPTIONS[0]}
+                      onChange={(opt) => setSimType(opt ? String(opt.value) : 'DECLINING_BALANCE')}
+                    />
+                  </Box>
+                  <Button
+                    appearance="primary"
+                    isDisabled={simLoading}
+                    onClick={() => void handleRunSimulation()}
+                  >
+                    {simLoading ? 'Simulating...' : 'Run Live Comparison'}
+                  </Button>
+                </Inline>
 
-            {simError && (
-              <SectionMessage appearance="error">
-                <Text>{simError}</Text>
-              </SectionMessage>
+                {simError && (
+                  <SectionMessage appearance="error">
+                    <Text>{simError}</Text>
+                  </SectionMessage>
+                )}
+              </Stack>
+            </Box>
+
+            {simTableRows.length > 0 && (
+              <Box xcss={sectionCardStyle}>
+                <Stack space="space.200">
+                  <Heading as="h4">Comparison Results (3 / 6 / 12 / 24 Months)</Heading>
+                  <BarChart
+                    data={simChartData}
+                    xAccessor={0}
+                    yAccessor={1}
+                    title="Total Repayable by Tenor (IDR Millions)"
+                  />
+                  <DynamicTable head={simHead} rows={simTableRows} />
+                </Stack>
+              </Box>
             )}
-
-            {simTableRows.length > 0 && <DynamicTable head={simHead} rows={simTableRows} />}
           </Stack>
         </TabPanel>
       </Tabs>

@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
+  Box,
   Button,
   ButtonGroup,
+  Code,
   Heading,
+  Inline,
   Label,
   Lozenge,
   SectionMessage,
@@ -10,6 +13,7 @@ import ForgeReconciler, {
   Strong,
   Text,
   Textfield,
+  xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -32,6 +36,24 @@ interface ConfigState {
   credentialsConfigured: boolean;
   lastWatchdog?: WatchdogSummary | null;
 }
+
+const headerCardStyle = xcss({
+  backgroundColor: 'elevation.surface.sunken',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.medium',
+  padding: 'space.250',
+});
+
+const sectionCardStyle = xcss({
+  backgroundColor: 'elevation.surface.raised',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.medium',
+  padding: 'space.250',
+});
 
 const AdminPage = () => {
   const [baseUrl, setBaseUrl] = useState('https://crediq.id');
@@ -139,17 +161,23 @@ const AdminPage = () => {
   };
 
   return (
-    <Stack space="space.200">
-      <Heading as="h2">Crediq Core & Autonomous Watchdog Settings</Heading>
-      <Text>
-        Configure the live Crediq Core Lending Engine endpoint, operator credentials, and hourly GL
-        Drift & Delinquency Watchdog target Jira project. Secrets are stored in Forge encrypted
-        secret storage.
-      </Text>
-
-      <Lozenge appearance={configured ? 'success' : 'moved'}>
-        {configured ? 'CREDENTIALS STORED' : 'SETUP REQUIRED'}
-      </Lozenge>
+    <Stack space="space.250">
+      <Box xcss={headerCardStyle}>
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Stack space="space.075">
+            <Inline space="space.100" alignBlock="center">
+              <Heading as="h2">Crediq Core & Autonomous Watchdog Settings</Heading>
+              <Lozenge appearance={configured ? 'success' : 'moved'} isBold>
+                {configured ? 'CREDENTIALS STORED' : 'SETUP REQUIRED'}
+              </Lozenge>
+            </Inline>
+            <Text color="color.text.subtle">
+              Connect Jira & Confluence to your live Crediq Core Lending Engine. Secrets are stored
+              in Forge encrypted secret storage and never exposed to browsers.
+            </Text>
+          </Stack>
+        </Inline>
+      </Box>
 
       {statusMsg && (
         <SectionMessage appearance={statusMsg.appearance}>
@@ -157,69 +185,98 @@ const AdminPage = () => {
         </SectionMessage>
       )}
 
-      <Stack space="space.100">
-        <Label labelFor="base-url">Crediq Core Base URL</Label>
-        <Textfield id="base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+      {/* Connection Settings Card */}
+      <Box xcss={sectionCardStyle}>
+        <Stack space="space.150">
+          <Heading as="h4">1. Crediq Core API Connection</Heading>
+          <Stack space="space.100">
+            <Label labelFor="base-url">Crediq Core Base URL</Label>
+            <Textfield id="base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
 
-        <Label labelFor="company-id">
-          Tenant Company ID (optional — auto-detected from operator sign-in)
-        </Label>
-        <Textfield
-          id="company-id"
-          placeholder="Auto-detected UUIDv4 on Verify Connection"
-          value={companyId}
-          onChange={(e) => setCompanyId(e.target.value)}
-        />
+            <Label labelFor="company-id">
+              Tenant Company ID (optional — auto-detected UUIDv4 on Verify Connection)
+            </Label>
+            <Textfield
+              id="company-id"
+              placeholder="Auto-detected UUIDv4 on Verify Connection"
+              value={companyId}
+              onChange={(e) => setCompanyId(e.target.value)}
+            />
 
-        <Label labelFor="op-email">Operator Email</Label>
-        <Textfield
-          id="op-email"
-          value={operatorEmail}
-          onChange={(e) => setOperatorEmail(e.target.value)}
-        />
+            <Label labelFor="op-email">Operator Email</Label>
+            <Textfield
+              id="op-email"
+              value={operatorEmail}
+              onChange={(e) => setOperatorEmail(e.target.value)}
+            />
 
-        <Label labelFor="op-passcode">
-          Operator Passcode {configured ? '(leave blank to keep existing secret)' : ''}
-        </Label>
-        <Textfield
-          id="op-passcode"
-          type="password"
-          value={operatorPasscode}
-          onChange={(e) => setOperatorPasscode(e.target.value)}
-        />
+            <Label labelFor="op-passcode">
+              Operator Passcode {configured ? '(leave blank to keep existing secret)' : ''}
+            </Label>
+            <Textfield
+              id="op-passcode"
+              type="password"
+              value={operatorPasscode}
+              onChange={(e) => setOperatorPasscode(e.target.value)}
+            />
+          </Stack>
 
-        <Label labelFor="watchdog-project">
-          Autonomous Watchdog Target Jira Project Key (e.g. KAN)
-        </Label>
-        <Textfield
-          id="watchdog-project"
-          value={watchdogProjectKey}
-          onChange={(e) => setWatchdogProjectKey(e.target.value)}
-        />
-      </Stack>
+          <ButtonGroup>
+            <Button appearance="primary" isDisabled={saving} onClick={() => void handleSave()}>
+              Save Settings
+            </Button>
+            <Button isDisabled={saving} onClick={() => void handleVerify()}>
+              Verify Connection (/health + GL)
+            </Button>
+          </ButtonGroup>
+        </Stack>
+      </Box>
 
-      <ButtonGroup>
-        <Button appearance="primary" isDisabled={saving} onClick={() => void handleSave()}>
-          Save Settings
-        </Button>
-        <Button isDisabled={saving} onClick={() => void handleVerify()}>
-          Verify Connection (/health + GL)
-        </Button>
-        <Button appearance="subtle" isDisabled={saving} onClick={() => void handleRunWatchdog()}>
-          Run Watchdog Check Now
-        </Button>
-      </ButtonGroup>
+      {/* Autonomous Watchdog Card */}
+      <Box xcss={sectionCardStyle}>
+        <Stack space="space.150">
+          <Stack space="space.050">
+            <Heading as="h4">2. Autonomous Hourly GL Drift & Delinquency Watchdog</Heading>
+            <Text color="color.text.subtle">
+              Runs every hour via Forge <Code>scheduledTrigger</Code>. Automatically creates
+              deduplicated Jira alert tickets tagged <Code>crediq-gl-drift</Code> or{' '}
+              <Code>crediq-overdue</Code>.
+            </Text>
+          </Stack>
 
-      {lastWatchdog && (
-        <SectionMessage appearance="information" title="Last Autonomous Watchdog Run">
-          <Text>
-            <Strong>{lastWatchdog.ranAt}</Strong> · Project: {lastWatchdog.projectKey || '(not set)'}{' '}
-            · Checked {lastWatchdog.accountsChecked} accounts ({lastWatchdog.overdueFound} overdue) ·
-            GL {lastWatchdog.glBalanced ? 'BALANCED' : `DRIFT ${lastWatchdog.glDrift}`} ·{' '}
-            {lastWatchdog.note}
-          </Text>
-        </SectionMessage>
-      )}
+          <Stack space="space.100">
+            <Label labelFor="watchdog-project">Target Jira Project Key (e.g. KAN)</Label>
+            <Textfield
+              id="watchdog-project"
+              value={watchdogProjectKey}
+              onChange={(e) => setWatchdogProjectKey(e.target.value)}
+            />
+          </Stack>
+
+          <ButtonGroup>
+            <Button appearance="primary" isDisabled={saving} onClick={() => void handleSave()}>
+              Save Watchdog Project
+            </Button>
+            <Button isDisabled={saving} onClick={() => void handleRunWatchdog()}>
+              Run Watchdog Check Now
+            </Button>
+          </ButtonGroup>
+
+          {lastWatchdog && (
+            <SectionMessage appearance="information" title="Last Autonomous Watchdog Run">
+              <Text>
+                <Strong>{lastWatchdog.ranAt}</Strong> · Project:{' '}
+                <Code>{lastWatchdog.projectKey || 'not set'}</Code> · Checked{' '}
+                {lastWatchdog.accountsChecked} accounts ({lastWatchdog.overdueFound} overdue) · GL{' '}
+                <Strong>
+                  {lastWatchdog.glBalanced ? 'BALANCED' : `DRIFT ${lastWatchdog.glDrift}`}
+                </Strong>{' '}
+                · {lastWatchdog.note}
+              </Text>
+            </SectionMessage>
+          )}
+        </Stack>
+      </Box>
     </Stack>
   );
 };

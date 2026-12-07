@@ -5,11 +5,14 @@ import ForgeReconciler, {
   Heading,
   Inline,
   Lozenge,
+  ProgressBar,
   SectionMessage,
   Spinner,
   Stack,
   Strong,
+  Tag,
   Text,
+  xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -40,6 +43,25 @@ interface SnapshotData {
 const formatIDR = (n: number | string) =>
   `Rp ${Math.round(Number(n) || 0).toLocaleString('id-ID')}`;
 
+const outerCardStyle = xcss({
+  backgroundColor: 'elevation.surface.raised',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.medium',
+  padding: 'space.250',
+});
+
+const tileStyle = xcss({
+  backgroundColor: 'elevation.surface.sunken',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'radius.small',
+  padding: 'space.150',
+  flexGrow: 1,
+});
+
 const ConfluenceGlMacro = () => {
   const [data, setData] = useState<SnapshotData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,10 +82,12 @@ const ConfluenceGlMacro = () => {
 
   if (loading && !data) {
     return (
-      <Inline space="space.100" alignBlock="center">
-        <Spinner size="small" />
-        <Text>Loading Crediq Live GL & Portfolio Audit Snapshot...</Text>
-      </Inline>
+      <Box xcss={outerCardStyle}>
+        <Inline space="space.100" alignBlock="center">
+          <Spinner size="small" />
+          <Text color="color.text.subtle">Loading Crediq Live GL & Portfolio Audit Snapshot...</Text>
+        </Inline>
+      </Box>
     );
   }
 
@@ -88,64 +112,78 @@ const ConfluenceGlMacro = () => {
   const rec = data?.reconciliation;
 
   return (
-    <Stack space="space.200">
-      <Inline spread="space-between" alignBlock="center">
-        <Stack space="space.050">
-          <Heading as="h3">Crediq Live Double-Entry GL & Portfolio Audit Snapshot</Heading>
-          <Text>Real-time ledger telemetry synced directly from Crediq Core (https://crediq.id).</Text>
-        </Stack>
-        <Button appearance="subtle" onClick={() => void load()}>
-          Refresh Live
-        </Button>
-      </Inline>
-
-      <Inline space="space.300" shouldWrap>
-        <Box>
-          <Text>Total Accounts</Text>
-          <Heading as="h4">{accounts.length}</Heading>
-        </Box>
-        <Box>
-          <Text>Active / Frozen / Overdue</Text>
-          <Heading as="h4">
-            {activeCount} / {frozenCount} / {overdueCount}
-          </Heading>
-        </Box>
-        <Box>
-          <Text>Net Principal Outstanding</Text>
-          <Heading as="h4">{formatIDR(totalOutstanding)}</Heading>
-        </Box>
-        <Box>
-          <Text>Trial Balance</Text>
-          {rec ? (
-            <Stack space="space.050">
-              <Box>
-                <Lozenge appearance={rec.balanced ? 'success' : 'removed'}>
+    <Box xcss={outerCardStyle}>
+      <Stack space="space.200">
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Stack space="space.050">
+            <Inline space="space.100" alignBlock="center">
+              <Heading as="h3">Crediq Live Double-Entry GL & Portfolio Audit Snapshot</Heading>
+              {rec && (
+                <Lozenge appearance={rec.balanced ? 'success' : 'removed'} isBold>
                   {rec.balanced ? 'BALANCED · 0.0000 DRIFT' : `DRIFT ${rec.drift}`}
                 </Lozenge>
-              </Box>
-              <Text>
-                Σ DR {formatIDR(rec.totalDebits)} === Σ CR {formatIDR(rec.totalCredits)} ({rec.entryCount}{' '}
-                entries)
-              </Text>
-            </Stack>
-          ) : (
-            <Text>—</Text>
-          )}
-        </Box>
-      </Inline>
-
-      {(data?.fundingSources || []).length > 0 && (
-        <Stack space="space.050">
-          <Heading as="h5">Liquidity Facilities</Heading>
-          {(data?.fundingSources || []).map((f) => (
-            <Text key={f.id}>
-              <Strong>{f.name}</Strong> ({f.type}) — Limit {formatIDR(f.totalFacilityLimit)} · Utilized{' '}
-              {formatIDR(f.utilizedFacility)}
+              )}
+            </Inline>
+            <Text color="color.text.subtle">
+              Real-time ledger telemetry synced directly from Crediq Core (https://crediq.id).
             </Text>
-          ))}
-        </Stack>
-      )}
-    </Stack>
+          </Stack>
+          <Button appearance="subtle" onClick={() => void load()}>
+            Refresh Live
+          </Button>
+        </Inline>
+
+        <Inline space="space.150" shouldWrap>
+          <Box xcss={tileStyle}>
+            <Text color="color.text.subtlest">TOTAL ACCOUNTS</Text>
+            <Heading as="h3">{accounts.length}</Heading>
+          </Box>
+          <Box xcss={tileStyle}>
+            <Text color="color.text.subtlest">ACTIVE / FROZEN / OVERDUE</Text>
+            <Heading as="h3">
+              {activeCount} / {frozenCount} / {overdueCount}
+            </Heading>
+          </Box>
+          <Box xcss={tileStyle}>
+            <Text color="color.text.subtlest">NET OUTSTANDING</Text>
+            <Heading as="h3">{formatIDR(totalOutstanding)}</Heading>
+          </Box>
+          <Box xcss={tileStyle}>
+            <Text color="color.text.subtlest">TRIAL BALANCE</Text>
+            <Text>
+              <Strong>{rec ? formatIDR(rec.totalDebits) : '—'}</Strong> ({rec?.entryCount ?? 0}{' '}
+              entries)
+            </Text>
+          </Box>
+        </Inline>
+
+        {(data?.fundingSources || []).length > 0 && (
+          <Stack space="space.100">
+            <Heading as="h5">Liquidity Facilities</Heading>
+            {(data?.fundingSources || []).map((f) => {
+              const ratio =
+                f.totalFacilityLimit > 0
+                  ? Math.min(1, Math.max(0, f.utilizedFacility / f.totalFacilityLimit))
+                  : 0;
+              return (
+                <Stack key={f.id} space="space.050">
+                  <Inline spread="space-between" alignBlock="center" shouldWrap>
+                    <Inline space="space.100" alignBlock="center">
+                      <Strong>{f.name}</Strong>
+                      <Tag text={f.type} />
+                    </Inline>
+                    <Text color="color.text.subtle">
+                      Utilized {formatIDR(f.utilizedFacility)} / {formatIDR(f.totalFacilityLimit)}
+                    </Text>
+                  </Inline>
+                  <ProgressBar value={ratio} appearance="success" />
+                </Stack>
+              );
+            })}
+          </Stack>
+        )}
+      </Stack>
+    </Box>
   );
 };
 
