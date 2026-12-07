@@ -65,6 +65,7 @@ interface PortfolioData {
     totalCredit: number;
     balanced: boolean;
   }>;
+  linkedTickets?: Record<string, string>;
   error?: string;
 }
 
@@ -169,13 +170,24 @@ const ProjectPage = () => {
         borrowerName: acc.borrowerName,
         state: acc.state,
         outstanding: acc.eodBalancePrincipal,
-      })) as { ok?: boolean; issueKey?: string; error?: string };
+      })) as { ok?: boolean; issueKey?: string; alreadyExists?: boolean; error?: string };
 
       if (res.ok && res.issueKey) {
+        const key = res.issueKey;
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                linkedTickets: { ...(prev.linkedTickets || {}), [acc.id]: key },
+              }
+            : prev
+        );
         setNotice({
           type: 'success',
-          text: `Created & linked Jira ticket ${res.issueKey} for ${acc.borrowerName} (${acc.id.slice(0, 12)}).`,
-          issueKey: res.issueKey,
+          text: res.alreadyExists
+            ? `An active Jira ticket (${key}) already exists for ${acc.borrowerName}.`
+            : `Created & linked Jira ticket ${key} for ${acc.borrowerName} (${acc.id.slice(0, 12)}).`,
+          issueKey: key,
         });
       } else {
         setNotice({
@@ -315,8 +327,11 @@ const ProjectPage = () => {
     ],
   };
 
+  const linkedTickets = data?.linkedTickets || {};
+
   const rows = filteredAccounts.map((a) => {
     const rowAction = getRowAction(a.state);
+    const existingTicketKey = linkedTickets[a.id];
     return {
       key: a.id,
       cells: [
@@ -345,7 +360,9 @@ const ProjectPage = () => {
         { key: 'dpd', content: `${a.daysPastDue}d` },
         {
           key: 'action',
-          content: (
+          content: existingTicketKey ? (
+            <Link href={`/browse/${existingTicketKey}`}>Open {existingTicketKey}</Link>
+          ) : (
             <Button
               appearance={rowAction.appearance}
               isDisabled={busyId === a.id}

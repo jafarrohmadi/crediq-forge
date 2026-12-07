@@ -43,8 +43,37 @@ import {
 
 const resolver = new Resolver();
 
+const ACCOUNT_TICKETS_KEY = 'crediq:account-tickets';
+
 function issueLinkKey(issueKey: string): string {
   return `crediq:issue-link:${issueKey}`;
+}
+
+async function getAccountTicketsMap(): Promise<Record<string, string>> {
+  const stored = await storage.get(ACCOUNT_TICKETS_KEY);
+  return stored && typeof stored === 'object' ? (stored as Record<string, string>) : {};
+}
+
+async function rememberAccountTicket(accountId: string, issueKey: string): Promise<void> {
+  if (!accountId || !issueKey) return;
+  const map = await getAccountTicketsMap();
+  map[accountId] = issueKey;
+  await storage.set(ACCOUNT_TICKETS_KEY, map);
+}
+
+async function forgetIssueTicket(issueKey: string): Promise<void> {
+  if (!issueKey) return;
+  const map = await getAccountTicketsMap();
+  let changed = false;
+  for (const [accId, key] of Object.entries(map)) {
+    if (key === issueKey) {
+      delete map[accId];
+      changed = true;
+    }
+  }
+  if (changed) {
+    await storage.set(ACCOUNT_TICKETS_KEY, map);
+  }
 }
 
 resolver.define('getConfig', async () => {
@@ -176,6 +205,7 @@ resolver.define('linkAccount', async ({ payload, context }) => {
     return { ok: false, error: 'Missing issueKey or accountId' };
   }
   await storage.set(issueLinkKey(issueKey), accountId);
+  await rememberAccountTicket(accountId, issueKey);
   const accRes = await getAccount(accountId);
   if (accRes.ok && accRes.data) {
     await syncJiraStatusLabel(issueKey, accRes.data.state);
@@ -187,6 +217,7 @@ resolver.define('unlinkAccount', async ({ context }) => {
   const issueKey = (context.extension as { issue?: { key?: string } } | undefined)?.issue?.key || '';
   if (issueKey) {
     await storage.delete(issueLinkKey(issueKey));
+    await forgetIssueTicket(issueKey);
   }
   return { ok: true };
 });
@@ -210,6 +241,7 @@ resolver.define('originateAccount', async ({ payload, context }) => {
   if (res.ok && res.data?.id && issueKey) {
     const newId = res.data.id;
     await storage.set(issueLinkKey(issueKey), newId);
+    await rememberAccountTicket(newId, issueKey);
     await syncJiraStatusLabel(issueKey, 'PENDING');
     await postJiraAuditComment(issueKey, `Account Originated (${newId})`, [
       `Account ID: ${newId}`,
@@ -394,11 +426,12 @@ resolver.define('simulateTenors', async ({ payload }) => {
 resolver.define('getPortfolioSummary', async ({ context }) => {
   const projectKey =
     (context.extension as { project?: { key?: string } } | undefined)?.project?.key || '';
-  const [accountsRes, recRes, fundRes, journalsRes] = await Promise.all([
+  const [accountsRes, recRes, fundRes, journalsRes, linkedTickets] = await Promise.all([
     listAccounts(),
     getReconciliation(),
     listFundingSources(),
     listJournalEntries(),
+    getAccountTicketsMap(),
   ]);
 
   return {
@@ -407,6 +440,7 @@ resolver.define('getPortfolioSummary', async ({ context }) => {
     reconciliation: recRes.ok ? recRes.data : null,
     fundingSources: fundRes.ok && fundRes.data ? fundRes.data : [],
     journals: journalsRes.ok && journalsRes.data ? journalsRes.data.slice(0, 25) : [],
+    linkedTickets,
     error: !accountsRes.ok ? accountsRes.error : undefined,
   };
 });
@@ -425,6 +459,11 @@ resolver.define('createEscalationTicket', async ({ payload, context }) => {
     return { ok: false, error: 'Project key not available in Jira context' };
   }
 
+  const existingMap = await getAccountTicketsMap();
+  if (existingMap[accountId]) {
+    return { ok: true, issueKey: existingMap[accountId], alreadyExists: true };
+  }
+
   const created = await createEscalationIssue({
     projectKey,
     summary: `[Crediq ${state}] Review account ${accountId.slice(0, 12)} — ${borrowerName}`,
@@ -436,6 +475,7 @@ resolver.define('createEscalationTicket', async ({ payload, context }) => {
 
   if (created.ok && created.issueKey) {
     await storage.set(issueLinkKey(created.issueKey), accountId);
+    await rememberAccountTicket(accountId, created.issueKey);
   }
   return created;
 });

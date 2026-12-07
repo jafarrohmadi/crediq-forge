@@ -59,18 +59,20 @@ const tileStyle = xcss({
   borderStyle: 'solid',
   borderRadius: 'radius.small',
   padding: 'space.200',
-  flexGrow: 1,
+  width: '100%',
 });
 
 const ConfluenceGlMacro = () => {
   const [data, setData] = useState<SnapshotData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
 
   const load = async () => {
     setLoading(true);
     try {
       const res = (await invoke('getPortfolioSummary')) as SnapshotData;
       setData(res);
+      setLastSyncedAt(new Date().toLocaleString());
     } finally {
       setLoading(false);
     }
@@ -125,35 +127,49 @@ const ConfluenceGlMacro = () => {
               )}
             </Inline>
             <Text color="color.text.subtle">
-              Real-time ledger telemetry synced directly from Crediq Core (https://crediq.id).
+              Real-time ledger telemetry synced directly from Crediq Core
+              {lastSyncedAt ? ` · Last synced: ${lastSyncedAt}` : ''}.
             </Text>
           </Stack>
-          <Button appearance="subtle" onClick={() => void load()}>
-            Refresh Live
+          <Button appearance="subtle" isDisabled={loading} onClick={() => void load()}>
+            {loading ? 'Refreshing...' : 'Refresh Live'}
           </Button>
         </Inline>
 
-        <Inline space="space.150" shouldWrap>
+        <Inline grow="fill" alignBlock="stretch" space="space.200">
           <Box xcss={tileStyle}>
-            <Text color="color.text.subtlest">TOTAL ACCOUNTS</Text>
-            <Heading as="h3">{accounts.length}</Heading>
+            <Stack space="space.075">
+              <Text color="color.text.subtlest">TOTAL ACCOUNTS</Text>
+              <Heading as="h3">{accounts.length}</Heading>
+              <Text color="color.text.subtle">{activeCount} active servicing</Text>
+            </Stack>
           </Box>
           <Box xcss={tileStyle}>
-            <Text color="color.text.subtlest">ACTIVE / FROZEN / OVERDUE</Text>
-            <Heading as="h3">
-              {activeCount} / {frozenCount} / {overdueCount}
-            </Heading>
+            <Stack space="space.075">
+              <Text color="color.text.subtlest">ACTIVE / FROZEN / OVERDUE</Text>
+              <Heading as="h3">
+                {activeCount} / {frozenCount} / {overdueCount}
+              </Heading>
+              <Text color="color.text.subtle">
+                {overdueCount === 0 ? 'Zero delinquency' : 'Attention required'}
+              </Text>
+            </Stack>
           </Box>
           <Box xcss={tileStyle}>
-            <Text color="color.text.subtlest">NET OUTSTANDING</Text>
-            <Heading as="h3">{formatIDR(totalOutstanding)}</Heading>
+            <Stack space="space.075">
+              <Text color="color.text.subtlest">NET OUTSTANDING</Text>
+              <Heading as="h3">{formatIDR(totalOutstanding)}</Heading>
+              <Text color="color.text.subtle">Remaining unpaid principal</Text>
+            </Stack>
           </Box>
           <Box xcss={tileStyle}>
-            <Text color="color.text.subtlest">TRIAL BALANCE</Text>
-            <Text>
-              <Strong>{rec ? formatIDR(rec.totalDebits) : '—'}</Strong> ({rec?.entryCount ?? 0}{' '}
-              entries)
-            </Text>
+            <Stack space="space.075">
+              <Text color="color.text.subtlest">DOUBLE-ENTRY GL</Text>
+              <Heading as="h3">{rec ? `${rec.entryCount} entries` : '—'}</Heading>
+              <Text color="color.text.subtle">
+                {rec ? `Total Debits ${formatIDR(rec.totalDebits)}` : '—'}
+              </Text>
+            </Stack>
           </Box>
         </Inline>
 

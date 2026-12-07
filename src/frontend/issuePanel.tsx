@@ -152,6 +152,7 @@ const IssuePanel = () => {
   const [restructureTenor, setRestructureTenor] = useState('6');
   const [restructureRate, setRestructureRate] = useState('18');
   const [confirmWriteOff, setConfirmWriteOff] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<'disburse' | 'earlySettle' | null>(null);
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -187,6 +188,7 @@ const IssuePanel = () => {
       } else {
         setFeedback({ type: 'success', text: successMsg });
         setConfirmWriteOff(false);
+        setPendingConfirm(null);
         await load();
       }
     } catch (err) {
@@ -541,13 +543,7 @@ const IssuePanel = () => {
                   <Button
                     appearance="primary"
                     isDisabled={busy}
-                    onClick={() =>
-                      void runAction(
-                        'disburseAccount',
-                        { accountId: acc.id },
-                        'Loan disbursed, Jira transitioned to Done & audit comment posted.'
-                      )
-                    }
+                    onClick={() => setPendingConfirm('disburse')}
                   >
                     {activeAction === 'disburseAccount' ? 'Disbursing...' : 'Disburse Loan'}
                   </Button>
@@ -585,21 +581,83 @@ const IssuePanel = () => {
                 {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') &&
                   acc.repaymentStructure !== 'STATEMENT_BASED' &&
                   acc.eodBalancePrincipal > 0 && (
-                    <Button
-                      isDisabled={busy}
-                      onClick={() =>
-                        void runAction(
-                          'earlySettleAccount',
-                          { accountId: acc.id, amount: acc.eodBalancePrincipal },
-                          'Early settlement completed, Jira transitioned to Done & audit comment posted.'
-                        )
-                      }
-                    >
+                    <Button isDisabled={busy} onClick={() => setPendingConfirm('earlySettle')}>
                       {activeAction === 'earlySettleAccount' ? 'Settling...' : 'Early Settle'}
                     </Button>
                   )}
               </ButtonGroup>
             </Inline>
+
+            {pendingConfirm === 'disburse' && acc.state === 'PENDING' && (
+              <SectionMessage appearance="warning" title="Confirm Loan Disbursement">
+                <Stack space="space.150">
+                  <Text>
+                    Release <Strong>{formatIDR(acc.principal)}</Strong> to{' '}
+                    <Strong>{acc.borrowerName}</Strong>? This activates the loan, posts double-entry
+                    GL entries, and closes this ticket.
+                  </Text>
+                  <ButtonGroup>
+                    <Button
+                      appearance="primary"
+                      isDisabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          'disburseAccount',
+                          { accountId: acc.id },
+                          'Loan disbursed, Jira transitioned to Done & audit comment posted.'
+                        )
+                      }
+                    >
+                      {activeAction === 'disburseAccount' ? 'Disbursing...' : 'Confirm Disburse'}
+                    </Button>
+                    <Button
+                      appearance="subtle"
+                      isDisabled={busy}
+                      onClick={() => setPendingConfirm(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </ButtonGroup>
+                </Stack>
+              </SectionMessage>
+            )}
+
+            {pendingConfirm === 'earlySettle' &&
+              (acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
+                <SectionMessage appearance="warning" title="Confirm Full Early Settlement">
+                  <Stack space="space.150">
+                    <Text>
+                      Settle remaining balance of <Strong>{formatIDR(acc.eodBalancePrincipal)}</Strong>{' '}
+                      for <Strong>{acc.borrowerName}</Strong>? This closes the loan permanently and
+                      posts final GL entries.
+                    </Text>
+                    <ButtonGroup>
+                      <Button
+                        appearance="primary"
+                        isDisabled={busy}
+                        onClick={() =>
+                          void runAction(
+                            'earlySettleAccount',
+                            { accountId: acc.id, amount: acc.eodBalancePrincipal },
+                            'Early settlement completed, Jira transitioned to Done & audit comment posted.'
+                          )
+                        }
+                      >
+                        {activeAction === 'earlySettleAccount'
+                          ? 'Settling...'
+                          : 'Confirm Early Settle'}
+                      </Button>
+                      <Button
+                        appearance="subtle"
+                        isDisabled={busy}
+                        onClick={() => setPendingConfirm(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </ButtonGroup>
+                  </Stack>
+                </SectionMessage>
+              )}
 
             {nextStep && (
               <SectionMessage appearance={nextStep.appearance} title={nextStep.title}>
