@@ -130,10 +130,16 @@ const subFormStyle = xcss({
   padding: 'space.200',
 });
 
+const tabBodyStyle = xcss({
+  paddingBlockStart: 'space.200',
+  width: '100%',
+});
+
 const IssuePanel = () => {
   const [data, setData] = useState<IssueContextData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [activeAction, setActiveAction] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
 
   const [origProductId, setOrigProductId] = useState('');
@@ -172,6 +178,7 @@ const IssuePanel = () => {
 
   const runAction = async (fn: string, payload: Record<string, unknown>, successMsg: string) => {
     setBusy(true);
+    setActiveAction(fn);
     setFeedback(null);
     try {
       const res = (await invoke(fn, payload)) as { ok?: boolean; error?: string };
@@ -186,6 +193,7 @@ const IssuePanel = () => {
       setFeedback({ type: 'error', text: String(err) });
     } finally {
       setBusy(false);
+      setActiveAction(null);
     }
   };
 
@@ -236,114 +244,130 @@ const IssuePanel = () => {
             </TabList>
 
             <TabPanel>
-              <Stack space="space.150">
-                <Text color="color.text.subtle">
-                  Link this Jira ticket to a live Crediq Credit Account (or include a 26-char Crediq
-                  ULID in the issue summary for automatic detection).
-                </Text>
-                <Label labelFor="account-select">Select Live Credit Account</Label>
-                <Select
-                  inputId="account-select"
-                  options={accountOptions}
-                  value={accountOptions.find((o) => o.value === selectedId) || null}
-                  onChange={(opt) => setSelectedId(opt ? String(opt.value) : '')}
-                />
-                <Box>
-                  <Button
-                    appearance="primary"
-                    isDisabled={!selectedId || busy}
-                    onClick={() =>
-                      void runAction(
-                        'linkAccount',
-                        { accountId: selectedId },
-                        'Linked Crediq account & synced JQL status label.'
-                      )
-                    }
-                  >
-                    Link Account to Issue
-                  </Button>
-                </Box>
-              </Stack>
+              <Box xcss={tabBodyStyle}>
+                <Stack space="space.200">
+                  <Text color="color.text.subtle">
+                    Connect this Jira ticket to an existing credit account, or include the account
+                    ID in the ticket title for automatic linking.
+                  </Text>
+                  <Box>
+                    <Label labelFor="account-select">Select Credit Account</Label>
+                    <Select
+                      inputId="account-select"
+                      options={accountOptions}
+                      value={accountOptions.find((o) => o.value === selectedId) || null}
+                      onChange={(opt) => setSelectedId(opt ? String(opt.value) : '')}
+                    />
+                  </Box>
+                  <Box>
+                    <Button
+                      appearance="primary"
+                      isDisabled={!selectedId || busy}
+                      onClick={() =>
+                        void runAction(
+                          'linkAccount',
+                          { accountId: selectedId },
+                          'Account linked and ticket status label synced.'
+                        )
+                      }
+                    >
+                      {activeAction === 'linkAccount' ? 'Linking...' : 'Link to This Ticket'}
+                    </Button>
+                  </Box>
+                </Stack>
+              </Box>
             </TabPanel>
 
             <TabPanel>
-              <Stack space="space.150">
-                <Text color="color.text.subtle">
-                  Originate a new PENDING credit account in Crediq Core and auto-link it to this
-                  Jira ticket.
-                </Text>
-                <Label labelFor="orig-product">Credit Product</Label>
-                <Select
-                  inputId="orig-product"
-                  options={productOptions}
-                  value={productOptions.find((o) => o.value === origProductId) || null}
-                  onChange={(opt) => {
-                    const id = opt ? String(opt.value) : '';
-                    setOrigProductId(id);
-                    const matched = (data?.products || []).find((p) => p.id === id);
-                    if (matched) setOrigTenor(String(matched.defaultTenorMonths || 3));
-                  }}
-                />
-                <Inline space="space.150" shouldWrap>
+              <Box xcss={tabBodyStyle}>
+                <Stack space="space.200">
+                  <Text color="color.text.subtle">
+                    Create a new pending loan application in Crediq Core and automatically link it
+                    to this ticket.
+                  </Text>
                   <Box>
-                    <Label labelFor="orig-name">Borrower Name</Label>
-                    <Textfield
-                      id="orig-name"
-                      placeholder="PT Fintech Demo"
-                      value={origBorrowerName}
-                      onChange={(e) => setOrigBorrowerName(e.target.value)}
+                    <Label labelFor="orig-product">Credit Product</Label>
+                    <Select
+                      inputId="orig-product"
+                      options={productOptions}
+                      value={productOptions.find((o) => o.value === origProductId) || null}
+                      onChange={(opt) => {
+                        const id = opt ? String(opt.value) : '';
+                        setOrigProductId(id);
+                        const matched = (data?.products || []).find((p) => p.id === id);
+                        if (matched) setOrigTenor(String(matched.defaultTenorMonths || 3));
+                      }}
                     />
                   </Box>
+                  <Inline space="space.200" shouldWrap>
+                    <Box>
+                      <Label labelFor="orig-name">Borrower Name</Label>
+                      <Textfield
+                        id="orig-name"
+                        placeholder="PT Fintech Demo"
+                        value={origBorrowerName}
+                        onChange={(e) => setOrigBorrowerName(e.target.value)}
+                      />
+                    </Box>
+                    <Box>
+                      <Label labelFor="orig-email">Borrower Email</Label>
+                      <Textfield
+                        id="orig-email"
+                        placeholder="Enter borrower email"
+                        value={origBorrowerEmail}
+                        onChange={(e) => setOrigBorrowerEmail(e.target.value)}
+                      />
+                    </Box>
+                  </Inline>
+                  <Inline space="space.200" shouldWrap>
+                    <Box>
+                      <Label labelFor="orig-principal">Principal / Limit (IDR)</Label>
+                      <Textfield
+                        id="orig-principal"
+                        value={origPrincipal}
+                        onChange={(e) => setOrigPrincipal(e.target.value)}
+                      />
+                    </Box>
+                    <Box>
+                      <Label labelFor="orig-tenor">Tenor (Months)</Label>
+                      <Textfield
+                        id="orig-tenor"
+                        value={origTenor}
+                        onChange={(e) => setOrigTenor(e.target.value)}
+                      />
+                    </Box>
+                  </Inline>
                   <Box>
-                    <Label labelFor="orig-email">Borrower Email</Label>
-                    <Textfield
-                      id="orig-email"
-                      placeholder="Enter borrower email"
-                      value={origBorrowerEmail}
-                      onChange={(e) => setOrigBorrowerEmail(e.target.value)}
-                    />
+                    <Button
+                      appearance="primary"
+                      isDisabled={
+                        !origProductId ||
+                        !origBorrowerName.trim() ||
+                        Number(origPrincipal) <= 0 ||
+                        Number(origTenor) <= 0 ||
+                        busy
+                      }
+                      onClick={() =>
+                        void runAction(
+                          'originateAccount',
+                          {
+                            productId: origProductId,
+                            borrowerName: origBorrowerName,
+                            borrowerEmail: origBorrowerEmail,
+                            principal: Number(origPrincipal),
+                            tenorMonths: Number(origTenor),
+                          },
+                          'Created pending loan application & linked to this Jira ticket.'
+                        )
+                      }
+                    >
+                      {activeAction === 'originateAccount'
+                        ? 'Creating...'
+                        : 'Create Loan Application'}
+                    </Button>
                   </Box>
-                </Inline>
-                <Inline space="space.150" shouldWrap>
-                  <Box>
-                    <Label labelFor="orig-principal">Principal / Limit (IDR)</Label>
-                    <Textfield
-                      id="orig-principal"
-                      value={origPrincipal}
-                      onChange={(e) => setOrigPrincipal(e.target.value)}
-                    />
-                  </Box>
-                  <Box>
-                    <Label labelFor="orig-tenor">Tenor (Months)</Label>
-                    <Textfield
-                      id="orig-tenor"
-                      value={origTenor}
-                      onChange={(e) => setOrigTenor(e.target.value)}
-                    />
-                  </Box>
-                </Inline>
-                <Box>
-                  <Button
-                    appearance="primary"
-                    isDisabled={!origProductId || !origBorrowerName.trim() || busy}
-                    onClick={() =>
-                      void runAction(
-                        'originateAccount',
-                        {
-                          productId: origProductId,
-                          borrowerName: origBorrowerName,
-                          borrowerEmail: origBorrowerEmail,
-                          principal: Number(origPrincipal),
-                          tenorMonths: Number(origTenor),
-                        },
-                        'Originated PENDING credit account & linked to Jira issue.'
-                      )
-                    }
-                  >
-                    Originate Credit Account (PENDING)
-                  </Button>
-                </Box>
-              </Stack>
+                </Stack>
+              </Box>
             </TabPanel>
           </Tabs>
         </Stack>
@@ -364,7 +388,7 @@ const IssuePanel = () => {
     ],
   };
 
-  const scheduleRows = (data?.schedules || []).slice(0, 6).map((s) => ({
+  const scheduleRows = (data?.schedules || []).map((s) => ({
     key: `row-${s.installmentNumber}`,
     cells: [
       { key: 'num', content: String(s.installmentNumber) },
@@ -410,15 +434,15 @@ const IssuePanel = () => {
                 </Inline>
               </Stack>
               <ButtonGroup>
-                <Button appearance="subtle" isDisabled={busy} onClick={() => void load()}>
-                  Refresh Live
+                <Button appearance="subtle" isDisabled={busy || loading} onClick={() => void load()}>
+                  {loading ? 'Refreshing...' : 'Refresh'}
                 </Button>
                 <Button
                   appearance="subtle"
                   isDisabled={busy}
                   onClick={() => void runAction('unlinkAccount', {}, 'Unlinked account.')}
                 >
-                  Change
+                  Switch Account
                 </Button>
               </ButtonGroup>
             </Inline>
@@ -468,7 +492,12 @@ const IssuePanel = () => {
         <Box xcss={cardStyle}>
           <Stack space="space.200">
             <Inline spread="space-between" alignBlock="center" space="space.150" shouldWrap>
-              <Heading as="h5">Core Ledger Actions (Auto-Syncs Jira Status & JQL Labels)</Heading>
+              <Stack space="space.050">
+                <Heading as="h5">Loan Servicing Actions</Heading>
+                <Text color="color.text.subtle">
+                  Updates Crediq Core immediately, posts an audit comment, and syncs this ticket.
+                </Text>
+              </Stack>
               <ButtonGroup>
                 {acc.state === 'PENDING' && (
                   <Button
@@ -482,7 +511,7 @@ const IssuePanel = () => {
                       )
                     }
                   >
-                    Disburse Loan
+                    {activeAction === 'disburseAccount' ? 'Disbursing...' : 'Disburse Loan'}
                   </Button>
                 )}
                 {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
@@ -497,7 +526,7 @@ const IssuePanel = () => {
                       )
                     }
                   >
-                    Freeze Account
+                    {activeAction === 'toggleFreeze' ? 'Freezing...' : 'Freeze Account'}
                   </Button>
                 )}
                 {acc.state === 'FROZEN' && (
@@ -512,7 +541,7 @@ const IssuePanel = () => {
                       )
                     }
                   >
-                    Unfreeze Account
+                    {activeAction === 'toggleFreeze' ? 'Unfreezing...' : 'Unfreeze Account'}
                   </Button>
                 )}
                 {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') &&
@@ -528,18 +557,27 @@ const IssuePanel = () => {
                         )
                       }
                     >
-                      Early Settle
+                      {activeAction === 'earlySettleAccount' ? 'Settling...' : 'Early Settle'}
                     </Button>
                   )}
               </ButtonGroup>
             </Inline>
+
+            {(acc.state === 'CLOSED' || acc.state === 'WRITTEN_OFF') && (
+              <SectionMessage appearance="information">
+                <Text>
+                  This credit account is <Strong>{acc.state.replace(/_/g, ' ')}</Strong> — no
+                  further servicing actions are available.
+                </Text>
+              </SectionMessage>
+            )}
 
             {(acc.state === 'ACTIVE' || acc.state === 'OVERDUE') && (
               <Stack space="space.200">
                 <Box xcss={subFormStyle}>
                   <Inline space="space.200" alignBlock="end" shouldWrap>
                     <Box>
-                      <Label labelFor="pay-amount">Quick Payment (IDR)</Label>
+                      <Label labelFor="pay-amount">Record Payment (IDR)</Label>
                       <Textfield
                         id="pay-amount"
                         value={payAmount}
@@ -548,7 +586,7 @@ const IssuePanel = () => {
                     </Box>
                     <Button
                       appearance="primary"
-                      isDisabled={busy}
+                      isDisabled={busy || !Number(payAmount) || Number(payAmount) <= 0}
                       onClick={() =>
                         void runAction(
                           'recordPayment',
@@ -561,7 +599,7 @@ const IssuePanel = () => {
                         )
                       }
                     >
-                      Record Payment
+                      {activeAction === 'recordPayment' ? 'Recording...' : 'Record Payment'}
                     </Button>
                   </Inline>
                 </Box>
@@ -569,7 +607,7 @@ const IssuePanel = () => {
                 <Box xcss={subFormStyle}>
                   <Inline space="space.200" alignBlock="end" shouldWrap>
                     <Box>
-                      <Label labelFor="res-tenor">Restructure Tenor (mo)</Label>
+                      <Label labelFor="res-tenor">New Tenor (Months)</Label>
                       <Textfield
                         id="res-tenor"
                         value={restructureTenor}
@@ -585,7 +623,12 @@ const IssuePanel = () => {
                       />
                     </Box>
                     <Button
-                      isDisabled={busy}
+                      isDisabled={
+                        busy ||
+                        !Number(restructureTenor) ||
+                        Number(restructureTenor) <= 0 ||
+                        Number(restructureRate) < 0
+                      }
                       onClick={() =>
                         void runAction(
                           'restructureAccount',
@@ -598,7 +641,7 @@ const IssuePanel = () => {
                         )
                       }
                     >
-                      Restructure
+                      {activeAction === 'restructureAccount' ? 'Updating...' : 'Restructure Loan'}
                     </Button>
                   </Inline>
                 </Box>
@@ -625,7 +668,9 @@ const IssuePanel = () => {
                         )
                       }
                     >
-                      Execute Write-Off ({formatIDR(acc.eodBalancePrincipal)})
+                      {activeAction === 'writeOffAccount'
+                        ? 'Writing Off...'
+                        : `Execute Write-Off (${formatIDR(acc.eodBalancePrincipal)})`}
                     </Button>
                   </Box>
                 </Stack>
@@ -639,7 +684,7 @@ const IssuePanel = () => {
           <Box xcss={cardStyle}>
             <Stack space="space.150">
               <Heading as="h5">Repayment Schedule ({data?.schedules.length} installments)</Heading>
-              <DynamicTable head={scheduleHead} rows={scheduleRows} />
+              <DynamicTable head={scheduleHead} rows={scheduleRows} rowsPerPage={6} />
             </Stack>
           </Box>
         )}

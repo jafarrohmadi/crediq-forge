@@ -10,6 +10,7 @@ import ForgeReconciler, {
   Heading,
   Inline,
   Label,
+  Link,
   Lozenge,
   ProgressBar,
   SectionMessage,
@@ -131,7 +132,12 @@ const ProjectPage = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('ALL');
-  const [notice, setNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [notice, setNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    issueKey?: string;
+  } | null>(null);
 
   const [simPrincipal, setSimPrincipal] = useState('15000000');
   const [simRate, setSimRate] = useState('24');
@@ -166,9 +172,16 @@ const ProjectPage = () => {
       })) as { ok?: boolean; issueKey?: string; error?: string };
 
       if (res.ok && res.issueKey) {
-        setNotice(`Created & linked Jira ticket ${res.issueKey} for account ${acc.id.slice(0, 12)}.`);
+        setNotice({
+          type: 'success',
+          text: `Created & linked Jira ticket ${res.issueKey} for ${acc.borrowerName} (${acc.id.slice(0, 12)}).`,
+          issueKey: res.issueKey,
+        });
       } else {
-        setNotice(`Escalation failed: ${res.error || 'Unknown error'}`);
+        setNotice({
+          type: 'error',
+          text: `Escalation failed: ${res.error || 'Unknown error'}`,
+        });
       }
     } finally {
       setBusyId(null);
@@ -229,14 +242,31 @@ const ProjectPage = () => {
   }
 
   const accounts = data?.accounts || [];
-  const filteredAccounts =
-    statusFilter === 'ALL'
-      ? accounts
-      : accounts.filter((a) =>
-          statusFilter === 'OVERDUE'
-            ? a.state === 'OVERDUE' || a.state === 'DEFAULT' || a.daysPastDue > 0
-            : a.state === statusFilter
-        );
+  const matchesStatus = (a: PortfolioData['accounts'][number], st: (typeof STATUS_FILTERS)[number]) =>
+    st === 'ALL'
+      ? true
+      : st === 'OVERDUE'
+      ? a.state === 'OVERDUE' || a.state === 'DEFAULT' || a.daysPastDue > 0
+      : a.state === st;
+
+  const statusCounts: Record<(typeof STATUS_FILTERS)[number], number> = {
+    ALL: accounts.length,
+    ACTIVE: accounts.filter((a) => matchesStatus(a, 'ACTIVE')).length,
+    PENDING: accounts.filter((a) => matchesStatus(a, 'PENDING')).length,
+    FROZEN: accounts.filter((a) => matchesStatus(a, 'FROZEN')).length,
+    OVERDUE: accounts.filter((a) => matchesStatus(a, 'OVERDUE')).length,
+  };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredAccounts = accounts.filter((a) => {
+    if (!matchesStatus(a, statusFilter)) return false;
+    if (!normalizedQuery) return true;
+    return (
+      a.borrowerName.toLowerCase().includes(normalizedQuery) ||
+      a.id.toLowerCase().includes(normalizedQuery) ||
+      a.repaymentStructure.toLowerCase().includes(normalizedQuery)
+    );
+  });
 
   const totalOutstanding = accounts.reduce((s, a) => s + (a.eodBalancePrincipal || 0), 0);
   const activeCount = accounts.filter((a) => a.state === 'ACTIVE').length;
@@ -247,9 +277,9 @@ const ProjectPage = () => {
 
   const head = {
     cells: [
-      { key: 'id', content: 'Account ULID' },
+      { key: 'id', content: 'Account ID' },
       { key: 'borrower', content: 'Borrower' },
-      { key: 'structure', content: 'Structure' },
+      { key: 'structure', content: 'Product Type' },
       { key: 'state', content: 'Status' },
       { key: 'outstanding', content: 'Outstanding' },
       { key: 'dpd', content: 'DPD' },
@@ -257,7 +287,7 @@ const ProjectPage = () => {
     ],
   };
 
-  const rows = filteredAccounts.slice(0, 20).map((a) => ({
+  const rows = filteredAccounts.map((a) => ({
     key: a.id,
     cells: [
       { key: 'id', content: <Code>{a.id.slice(0, 14)}</Code> },
@@ -291,7 +321,7 @@ const ProjectPage = () => {
             isDisabled={busyId === a.id}
             onClick={() => void handleEscalate(a)}
           >
-            Create Jira Ticket
+            {busyId === a.id ? 'Creating...' : 'Create Jira Ticket'}
           </Button>
         ),
       },
@@ -387,12 +417,12 @@ const ProjectPage = () => {
                 )}
               </Inline>
               <Text color="color.text.subtle">
-                Real-time credit accounts, liquidity headroom, double-entry journals, and
-                deterministic tenor simulation synced from Crediq Core.
+                Monitor live credit accounts, liquidity utilization, General Ledger integrity, and
+                loan tenor simulations in real time.
               </Text>
             </Stack>
-            <Button appearance="primary" onClick={() => void load()}>
-              Sync Live Core
+            <Button appearance="primary" isDisabled={loading} onClick={() => void load()}>
+              {loading ? 'Syncing...' : 'Refresh Live Data'}
             </Button>
           </Inline>
         </Box>
@@ -408,8 +438,16 @@ const ProjectPage = () => {
             <Box xcss={tabBodyStyle}>
               <Stack space="space.300">
                 {notice && (
-                  <SectionMessage appearance="success" title="Jira Ticket Escalated">
-                    <Text>{notice}</Text>
+                  <SectionMessage
+                    appearance={notice.type}
+                    title={notice.type === 'success' ? 'Jira Ticket Created' : 'Escalation Failed'}
+                  >
+                    <Inline space="space.150" alignBlock="center" shouldWrap>
+                      <Text>{notice.text}</Text>
+                      {notice.issueKey && (
+                        <Link href={`/browse/${notice.issueKey}`}>Open {notice.issueKey}</Link>
+                      )}
+                    </Inline>
                   </SectionMessage>
                 )}
 
@@ -427,7 +465,7 @@ const ProjectPage = () => {
                     <Stack space="space.100">
                       <Text color="color.text.subtlest">NET OUTSTANDING</Text>
                       <Heading as="h2">{formatIDR(totalOutstanding)}</Heading>
-                      <Text color="color.text.subtle">Live EOD principal balance</Text>
+                      <Text color="color.text.subtle">Remaining unpaid principal</Text>
                     </Stack>
                   </Box>
 
@@ -450,7 +488,7 @@ const ProjectPage = () => {
                           {rec?.balanced ? 'BALANCED' : 'CHECK GL'}
                         </Lozenge>
                         <Text color="color.text.subtle">
-                          {rec ? `Σ DR ${formatIDR(rec.totalDebits)}` : '—'}
+                          {rec ? `Total Debits ${formatIDR(rec.totalDebits)}` : '—'}
                         </Text>
                       </Inline>
                     </Stack>
@@ -491,30 +529,43 @@ const ProjectPage = () => {
                 {/* Live Credit Accounts Card */}
                 <Box xcss={sectionCardStyle}>
                   <Stack space="space.250">
-                    <Stack space="space.150">
-                      <Stack space="space.075">
-                        <Heading as="h4">Live Credit Accounts ({filteredAccounts.length})</Heading>
-                        <Text color="color.text.subtle">
-                          Escalate any account into a linked Jira ticket with automatic JQL status
-                          labels.
-                        </Text>
-                      </Stack>
-                      <ButtonGroup>
-                        {STATUS_FILTERS.map((st) => (
-                          <Button
-                            key={st}
-                            appearance={statusFilter === st ? 'primary' : 'subtle'}
-                            onClick={() => setStatusFilter(st)}
-                          >
-                            {st}
-                          </Button>
-                        ))}
-                      </ButtonGroup>
+                    <Stack space="space.075">
+                      <Heading as="h4">Live Credit Accounts ({filteredAccounts.length})</Heading>
+                      <Text color="color.text.subtle">
+                        Filter by status or search a borrower to escalate any account into a linked
+                        Jira ticket.
+                      </Text>
                     </Stack>
+
+                    <Inline spread="space-between" alignBlock="center" space="space.200" shouldWrap>
+                      <Box>
+                        <ButtonGroup>
+                          {STATUS_FILTERS.map((st) => (
+                            <Button
+                              key={st}
+                              appearance={statusFilter === st ? 'primary' : 'subtle'}
+                              onClick={() => setStatusFilter(st)}
+                            >
+                              {`${st} (${statusCounts[st]})`}
+                            </Button>
+                          ))}
+                        </ButtonGroup>
+                      </Box>
+                      <Box>
+                        <Textfield
+                          id="account-search"
+                          placeholder="Search borrower or Account ID..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                      </Box>
+                    </Inline>
+
                     <DynamicTable
                       head={head}
                       rows={rows}
-                      emptyView={<Text>No credit accounts match the selected filter.</Text>}
+                      rowsPerPage={10}
+                      emptyView={<Text>No credit accounts match the current filter or search.</Text>}
                     />
                   </Stack>
                 </Box>
@@ -531,8 +582,8 @@ const ProjectPage = () => {
                     title="Trial Balance Verification"
                   >
                     <Text>
-                      <Strong>{rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}</Strong> · Σ Debits{' '}
-                      {formatIDR(rec.totalDebits)} === Σ Credits {formatIDR(rec.totalCredits)} ·
+                      <Strong>{rec.balanced ? 'BALANCED' : 'DRIFT DETECTED'}</Strong> · Total Debits{' '}
+                      {formatIDR(rec.totalDebits)} = Total Credits {formatIDR(rec.totalCredits)} ·
                       Drift: <Code>{rec.drift}</Code> across {rec.entryCount} entries
                     </Text>
                   </SectionMessage>
@@ -543,6 +594,7 @@ const ProjectPage = () => {
                     <DynamicTable
                       head={journalHead}
                       rows={journalRows}
+                      rowsPerPage={10}
                       emptyView={<Text>No journal entries found.</Text>}
                     />
                   </Stack>
@@ -557,10 +609,10 @@ const ProjectPage = () => {
                 <Box xcss={sectionCardStyle}>
                   <Stack space="space.250">
                     <Stack space="space.075">
-                      <Heading as="h4">Deterministic Loan Tenor Simulator</Heading>
+                      <Heading as="h4">Loan Tenor Simulator</Heading>
                       <Text color="color.text.subtle">
-                        Run live stateless amortization comparisons against{' '}
-                        <Code>POST /public/v1/compare-tenors</Code> on Crediq Core.
+                        Compare monthly installments and total interest across 3, 6, 12, and
+                        24-month tenors before quoting a borrower.
                       </Text>
                     </Stack>
 

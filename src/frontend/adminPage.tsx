@@ -112,10 +112,20 @@ const AdminPage = () => {
     }
   };
 
-  const handleVerify = async () => {
+  const handleSaveAndVerify = async () => {
     setSaving(true);
     setStatusMsg(null);
     try {
+      const saved = (await invoke('saveConfig', {
+        baseUrl,
+        companyId,
+        operatorEmail,
+        watchdogProjectKey,
+        operatorPasscode,
+      })) as ConfigState;
+      setConfigured(Boolean(saved.credentialsConfigured));
+      setOperatorPasscode('');
+
       const res = (await invoke('verifyConnection')) as {
         healthOk: boolean;
         authOk: boolean;
@@ -133,14 +143,16 @@ const AdminPage = () => {
           : '';
         setStatusMsg({
           appearance: 'success',
-          text: `Connected to Crediq Core (/health 200 OK · ${res.accountCount} live accounts${gl}).`,
+          text: `Saved & connected to Crediq Core (${res.accountCount} live accounts${gl}).`,
         });
       } else {
         setStatusMsg({
           appearance: 'error',
-          text: res.error || 'Unable to authenticate with Crediq Core.',
+          text: `Settings saved, but connection failed: ${res.error || 'Unable to authenticate with Crediq Core.'}`,
         });
       }
+    } catch (err) {
+      setStatusMsg({ appearance: 'error', text: String(err) });
     } finally {
       setSaving(false);
     }
@@ -203,11 +215,11 @@ const AdminPage = () => {
 
               <Box>
                 <Label labelFor="company-id">
-                  Tenant Company ID (optional — auto-detected UUIDv4 on Verify Connection)
+                  Company ID (Optional — auto-detected when you test connection)
                 </Label>
                 <Textfield
                   id="company-id"
-                  placeholder="Auto-detected UUIDv4 on Verify Connection"
+                  placeholder="Leave blank to auto-detect on connection test"
                   value={companyId}
                   onChange={(e) => setCompanyId(e.target.value)}
                 />
@@ -224,7 +236,7 @@ const AdminPage = () => {
 
               <Box>
                 <Label labelFor="op-passcode">
-                  Operator Passcode {configured ? '(leave blank to keep existing secret)' : ''}
+                  Operator Passcode {configured ? '(leave blank to keep saved credentials)' : ''}
                 </Label>
                 <Textfield
                   id="op-passcode"
@@ -236,11 +248,15 @@ const AdminPage = () => {
             </Stack>
 
             <ButtonGroup>
-              <Button appearance="primary" isDisabled={saving} onClick={() => void handleSave()}>
-                Save Settings
+              <Button
+                appearance="primary"
+                isDisabled={saving}
+                onClick={() => void handleSaveAndVerify()}
+              >
+                {saving ? 'Saving & Testing...' : 'Save & Test Connection'}
               </Button>
-              <Button isDisabled={saving} onClick={() => void handleVerify()}>
-                Verify Connection (/health + GL)
+              <Button isDisabled={saving} onClick={() => void handleSave()}>
+                Save Only
               </Button>
             </ButtonGroup>
           </Stack>
@@ -250,11 +266,10 @@ const AdminPage = () => {
         <Box xcss={sectionCardStyle}>
           <Stack space="space.250">
             <Stack space="space.075">
-              <Heading as="h4">2. Autonomous Hourly GL Drift & Delinquency Watchdog</Heading>
+              <Heading as="h4">2. Hourly GL & Overdue Watchdog</Heading>
               <Text color="color.text.subtle">
-                Runs every hour via Forge <Code>scheduledTrigger</Code>. Automatically creates
-                deduplicated Jira alert tickets tagged <Code>crediq-gl-drift</Code> or{' '}
-                <Code>crediq-overdue</Code>.
+                Runs automatically every hour. Creates deduplicated Jira alert tickets whenever
+                General Ledger drift or overdue accounts are detected.
               </Text>
             </Stack>
 
@@ -269,18 +284,22 @@ const AdminPage = () => {
 
             <ButtonGroup>
               <Button appearance="primary" isDisabled={saving} onClick={() => void handleSave()}>
-                Save Watchdog Project
+                Save Project Key
               </Button>
               <Button isDisabled={saving} onClick={() => void handleRunWatchdog()}>
-                Run Watchdog Check Now
+                Run Check Now
               </Button>
             </ButtonGroup>
 
             {lastWatchdog && (
-              <SectionMessage appearance="information" title="Last Autonomous Watchdog Run">
+              <SectionMessage appearance="information" title="Last Watchdog Check">
                 <Text>
-                  <Strong>{lastWatchdog.ranAt}</Strong> · Project:{' '}
-                  <Code>{lastWatchdog.projectKey || 'not set'}</Code> · Checked{' '}
+                  <Strong>
+                    {Number.isNaN(Date.parse(lastWatchdog.ranAt))
+                      ? lastWatchdog.ranAt
+                      : new Date(lastWatchdog.ranAt).toLocaleString()}
+                  </Strong>{' '}
+                  · Project: <Code>{lastWatchdog.projectKey || 'not set'}</Code> · Checked{' '}
                   {lastWatchdog.accountsChecked} accounts ({lastWatchdog.overdueFound} overdue) · GL{' '}
                   <Strong>
                     {lastWatchdog.glBalanced ? 'BALANCED' : `DRIFT ${lastWatchdog.glDrift}`}
